@@ -112,7 +112,7 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.info_outline,
               title: 'About PaperPilot',
               subtitle:
-                  'Version 1.2.0 — Your documents. Organized. '
+                  'Version 1.3.0 — Your documents. Organized. '
                   'Optimized. Ready.',
             ),
           ],

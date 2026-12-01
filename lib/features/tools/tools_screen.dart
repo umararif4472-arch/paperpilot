@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/create_flows.dart';
+import '../pdf_tools/pdf_tools_screens.dart';
 import '../text_tool/text_tool_screen.dart';
 
 /// Tools dashboard — Editorial Paper style.
@@ -12,12 +13,6 @@ class ToolsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void soon(String name) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$name is in development — coming soon.')),
-      );
-    }
-
     final tools = <(IconData, String, String, bool, VoidCallback?)>[
       (
         Icons.document_scanner_outlined,
@@ -81,37 +76,52 @@ class ToolsScreen extends StatelessWidget {
       (
         Icons.compress_outlined,
         'Compress PDF',
-        'In development',
-        false,
-        () => soon('Compress PDF'),
+        'Shrink scanned PDFs — light, medium or strong',
+        true,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CompressScreen()),
+        ),
       ),
       (
         Icons.merge_type_outlined,
         'Merge PDF',
-        'In development',
-        false,
-        () => soon('Merge PDF'),
+        'Join several PDFs into one, in your order',
+        true,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MergeScreen()),
+        ),
       ),
       (
         Icons.content_cut_outlined,
         'Split PDF',
-        'In development',
-        false,
-        () => soon('Split PDF'),
+        'Turn one PDF into single-page PDFs',
+        true,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SplitScreen()),
+        ),
       ),
       (
         Icons.reorder_outlined,
         'Reorder Pages',
-        'In development',
-        false,
-        () => soon('Reorder Pages'),
+        'Drag pages into a new order and save',
+        true,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const PreviewScreen(reorder: true)),
+        ),
       ),
       (
         Icons.preview_outlined,
         'PDF Preview',
-        'In development',
-        false,
-        () => soon('PDF Preview'),
+        'See every page of a PDF, full-screen',
+        true,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const PreviewScreen()),
+        ),
       ),
     ];
     return SafeArea(

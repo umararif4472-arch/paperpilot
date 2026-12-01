@@ -137,6 +137,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  file_magic_number:
+    dependency: transitive
+    description:
+      name: file_magic_number
+      sha256: "106a540c015fe8583f06440491cb4e77b819d77e802af7f82a85ce67abe83e5e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.0"
   file_selector_linux:
     dependency: transitive
     description:
@@ -528,6 +536,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.13.1"
+  pdf_combiner:
+    dependency: "direct main"
+    description:
+      name: pdf_combiner
+      sha256: "14a9bedaeab6302e161f2f19470f14eb0b935ab632e67c2292e88690bb1a74ea"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.3.0"
   petitparser:
     dependency: transitive
     description:

@@ -6,6 +6,7 @@ import '../../core/widgets/create_flows.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../providers/app_provider.dart';
+import '../pdf_tools/pdf_tools_screens.dart';
 import '../text_tool/text_tool_screen.dart';
 
 /// Editorial Paper home: generous whitespace, strong type hierarchy,
@@ -18,12 +19,6 @@ class HomeScreen extends StatelessWidget {
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
-  }
-
-  void _soon(BuildContext context, String tool) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$tool is in development — coming soon.')),
-    );
   }
 
   @override
@@ -230,9 +225,11 @@ class HomeScreen extends StatelessWidget {
                   child: _QuickAction(
                     icon: Icons.compress_outlined,
                     title: 'Compress PDF',
-                    subtitle: 'In development',
-                    muted: true,
-                    onTap: () => _soon(context, 'Compress PDF'),
+                    subtitle: 'Shrink a scanned PDF',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CompressScreen()),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -240,9 +237,11 @@ class HomeScreen extends StatelessWidget {
                   child: _QuickAction(
                     icon: Icons.merge_type_outlined,
                     title: 'Merge PDFs',
-                    subtitle: 'In development',
-                    muted: true,
-                    onTap: () => _soon(context, 'Merge PDFs'),
+                    subtitle: 'Join PDFs into one',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MergeScreen()),
+                    ),
                   ),
                 ),
               ],
@@ -551,19 +550,17 @@ class _QuickAction extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final bool muted;
   final VoidCallback onTap;
   const _QuickAction({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.muted = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = muted ? AppTheme.mutedText : AppTheme.obsidian;
+    const color = AppTheme.obsidian;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -577,11 +574,7 @@ class _QuickAction extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              color: muted ? AppTheme.mutedText : AppTheme.goldDark,
-              size: 24,
-            ),
+            Icon(icon, color: AppTheme.goldDark, size: 24),
             const SizedBox(height: 12),
             Text(
               title,

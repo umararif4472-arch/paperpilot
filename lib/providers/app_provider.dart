@@ -257,6 +257,23 @@ class AppProvider extends ChangeNotifier {
     await _saveLearned();
   }
 
+  /// Directory (as path) where produced PDFs are written by tools.
+  Future<String> paperPilotDirPath() async => (await _paperPilotDir()).path;
+
+  /// Registers a PDF produced by a tool (merge/split/compress/reorder).
+  Future<DocumentModel> registerProducedPdf(
+    String path, {
+    required String displayName,
+    String? subjectId,
+  }) {
+    return _registerFile(
+      File(path),
+      kind: 'pdf',
+      subjectId: subjectId,
+      displayName: displayName,
+    );
+  }
+
   // --- Documents ---
 
   Future<DocumentModel> createPdfFromImages(
