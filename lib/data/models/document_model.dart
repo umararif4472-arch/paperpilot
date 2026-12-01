@@ -5,9 +5,15 @@ class DocumentModel {
   final DateTime createdAt;
 
   /// Id of the user-created subject this document is filed under.
-  /// Null means Unsorted. Added in MVP 1 so auto-organize (Milestone 3)
-  /// does not need a storage migration.
+  /// Null means Unsorted.
   final String? subjectId;
+
+  /// 'pdf' or 'docx'
+  final String kind;
+
+  /// Text recognised from the first page (AI Cam / OCR), when available.
+  /// Powers search and subject detection learning.
+  final String? ocrText;
 
   const DocumentModel({
     required this.name,
@@ -15,6 +21,8 @@ class DocumentModel {
     required this.size,
     required this.createdAt,
     this.subjectId,
+    this.kind = 'pdf',
+    this.ocrText,
   });
 
   DocumentModel copyWith({String? subjectId, bool clearSubject = false}) {
@@ -24,6 +32,8 @@ class DocumentModel {
       size: size,
       createdAt: createdAt,
       subjectId: clearSubject ? null : (subjectId ?? this.subjectId),
+      kind: kind,
+      ocrText: ocrText,
     );
   }
 
@@ -34,6 +44,8 @@ class DocumentModel {
       'size': size,
       'createdAt': createdAt.toIso8601String(),
       'subjectId': subjectId,
+      'kind': kind,
+      'ocrText': ocrText,
     };
   }
 
@@ -44,8 +56,12 @@ class DocumentModel {
       size: json['size'] as int,
       createdAt: DateTime.parse(json['createdAt'] as String),
       subjectId: json['subjectId'] as String?,
+      kind: json['kind'] as String? ?? 'pdf',
+      ocrText: json['ocrText'] as String?,
     );
   }
+
+  bool get isWord => kind == 'docx';
 
   String get formattedSize {
     if (size < 1024) return '$size B';

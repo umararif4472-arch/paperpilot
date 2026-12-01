@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
 import 'features/home/home_screen.dart';
 import 'features/library/library_screen.dart';
+import 'features/notes/notes_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/tools/tools_screen.dart';
 
@@ -32,6 +33,7 @@ class _MainNavigationState extends State<MainNavigation> {
 
   final List<Widget> _screens = const [
     HomeScreen(),
+    NotesScreen(),
     LibraryScreen(),
     ToolsScreen(),
     SettingsScreen(),
@@ -49,6 +51,11 @@ class _MainNavigationState extends State<MainNavigation> {
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
             label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.note_alt_outlined),
+            selectedIcon: Icon(Icons.note_alt_rounded),
+            label: 'Notes',
           ),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),

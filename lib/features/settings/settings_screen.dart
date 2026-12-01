@@ -12,7 +12,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,6 +40,57 @@ class SettingsScreen extends StatelessWidget {
                         '${app.subjects.map((s) => s.name).join(', ')}',
               onTap: () => showCreateSubjectDialog(context),
             ),
+            for (final s in app.subjects)
+              ListTile(
+                contentPadding: const EdgeInsets.only(left: 16),
+                leading: CircleAvatar(
+                  backgroundColor: Color(s.colorValue),
+                  radius: 14,
+                  child: const Icon(
+                    Icons.book_outlined,
+                    color: Colors.white,
+                    size: 14,
+                  ),
+                ),
+                title: Text(s.name),
+                subtitle: Text(
+                  s.keywords.isEmpty
+                      ? 'No seed keywords'
+                      : s.keywords.join(', '),
+                ),
+                trailing: IconButton(
+                  tooltip: 'Delete subject',
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                  ),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (d) => AlertDialog(
+                        title: Text('Delete ${s.name}?'),
+                        content: const Text(
+                          'Its files and notes will move to Unsorted. '
+                          'They will not be deleted.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(d, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(d, true),
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true && context.mounted) {
+                      await context.read<AppProvider>().deleteSubject(s);
+                    }
+                  },
+                ),
+              ),
             const _SettingTile(
               icon: Icons.storage_outlined,
               title: 'Storage',
@@ -51,9 +102,16 @@ class SettingsScreen extends StatelessWidget {
               subtitle: 'Offline-first. Nothing leaves your phone.',
             ),
             const _SettingTile(
+              icon: Icons.auto_awesome_outlined,
+              title: 'AI on this device',
+              subtitle:
+                  'Scanning, text recognition and subject detection all '
+                  'run on your phone. Nothing is uploaded.',
+            ),
+            const _SettingTile(
               icon: Icons.info_outline,
               title: 'About PaperPilot',
-              subtitle: 'Version 1.0.0',
+              subtitle: 'Version 1.1.0',
             ),
           ],
         ),

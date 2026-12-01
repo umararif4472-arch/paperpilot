@@ -9,11 +9,16 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/document_model.dart';
+import '../data/models/note_model.dart';
 import '../data/models/subject_model.dart';
+import '../services/docx_service.dart';
+import '../services/subject_classifier.dart';
 
 class AppProvider extends ChangeNotifier {
   static const String _documentsKey = 'paperpilot_documents';
   static const String _subjectsKey = 'paperpilot_subjects';
+  static const String _notesKey = 'paperpilot_notes';
+  static const String _learnedKey = 'paperpilot_learned_keywords';
 
   static const List<int> subjectColors = [
     0xFF5146E5,
@@ -28,11 +33,24 @@ class AppProvider extends ChangeNotifier {
 
   final List<DocumentModel> _documents = [];
   final List<SubjectModel> _subjects = [];
+  final List<NoteModel> _notes = [];
+  final Map<String, List<String>> _learned = {};
   bool _isLoading = false;
 
   List<DocumentModel> get documents => List.unmodifiable(_documents);
   List<SubjectModel> get subjects => List.unmodifiable(_subjects);
+  List<NoteModel> get notes {
+    final sorted = [..._notes]
+      ..sort((a, b) {
+        if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+        return b.updatedAt.compareTo(a.updatedAt);
+      });
+    return List.unmodifiable(sorted);
+  }
+
   bool get isLoading => _isLoading;
+
+  int get totalSize => _documents.fold(0, (sum, d) => sum + d.size);
 
   SubjectModel? subjectById(String? id) {
     if (id == null) return null;
@@ -45,32 +63,47 @@ class AppProvider extends ChangeNotifier {
   List<DocumentModel> documentsForSubject(String? subjectId) =>
       _documents.where((d) => d.subjectId == subjectId).toList();
 
+  List<NoteModel> notesForSubject(String? subjectId) =>
+      notes.where((n) => n.subjectId == subjectId).toList();
+
   int get unsortedCount => documentsForSubject(null).length;
+
+  // --- Loading / saving ---
 
   Future<void> loadAll() async {
     _isLoading = true;
     notifyListeners();
     try {
       final prefs = SharedPreferencesAsync();
-      final docsData = await prefs.getString(_documentsKey);
-      if (docsData != null) {
-        final decoded = jsonDecode(docsData) as List<dynamic>;
+      await _loadList(prefs, _documentsKey, (e) {
         _documents
           ..clear()
           ..addAll(
-            decoded.map(
-              (e) => DocumentModel.fromJson(Map<String, dynamic>.from(e)),
-            ),
+            e.map((x) => DocumentModel.fromJson(Map<String, dynamic>.from(x))),
           );
-      }
-      final subjectsData = await prefs.getString(_subjectsKey);
-      if (subjectsData != null) {
-        final decoded = jsonDecode(subjectsData) as List<dynamic>;
+      });
+      await _loadList(prefs, _subjectsKey, (e) {
         _subjects
           ..clear()
           ..addAll(
+            e.map((x) => SubjectModel.fromJson(Map<String, dynamic>.from(x))),
+          );
+      });
+      await _loadList(prefs, _notesKey, (e) {
+        _notes
+          ..clear()
+          ..addAll(
+            e.map((x) => NoteModel.fromJson(Map<String, dynamic>.from(x))),
+          );
+      });
+      final learnedData = await prefs.getString(_learnedKey);
+      if (learnedData != null) {
+        final decoded = jsonDecode(learnedData) as Map<String, dynamic>;
+        _learned
+          ..clear()
+          ..addAll(
             decoded.map(
-              (e) => SubjectModel.fromJson(Map<String, dynamic>.from(e)),
+              (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
             ),
           );
       }
@@ -81,23 +114,62 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveDocuments() async {
-    final prefs = SharedPreferencesAsync();
-    await prefs.setString(
-      _documentsKey,
-      jsonEncode(_documents.map((d) => d.toJson()).toList()),
-    );
+  Future<void> _loadList(
+    SharedPreferencesAsync prefs,
+    String key,
+    void Function(List<dynamic>) apply,
+  ) async {
+    final data = await prefs.getString(key);
+    if (data != null) apply(jsonDecode(data) as List<dynamic>);
   }
 
-  Future<void> _saveSubjects() async {
+  Future<void> _save(String key, List<Map<String, dynamic>> items) async {
     final prefs = SharedPreferencesAsync();
-    await prefs.setString(
-      _subjectsKey,
-      jsonEncode(_subjects.map((s) => s.toJson()).toList()),
-    );
+    await prefs.setString(key, jsonEncode(items));
   }
 
-  // --- Subjects (user-created only, never preset) ---
+  Future<void> _saveDocuments() =>
+      _save(_documentsKey, _documents.map((d) => d.toJson()).toList());
+  Future<void> _saveSubjects() =>
+      _save(_subjectsKey, _subjects.map((s) => s.toJson()).toList());
+  Future<void> _saveNotes() =>
+      _save(_notesKey, _notes.map((n) => n.toJson()).toList());
+
+  Future<void> _saveLearned() async {
+    final prefs = SharedPreferencesAsync();
+    await prefs.setString(_learnedKey, jsonEncode(_learned));
+  }
+
+  Future<Directory> _paperPilotDir() async {
+    final directory = await getApplicationDocumentsDirectory();
+    final dir = Directory('${directory.path}/PaperPilot');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<DocumentModel> _registerFile(
+    File file, {
+    required String kind,
+    String? subjectId,
+    String? ocrText,
+    String? displayName,
+  }) async {
+    final document = DocumentModel(
+      name: displayName ?? file.path.split('/').last,
+      path: file.path,
+      size: await file.length(),
+      createdAt: DateTime.now(),
+      subjectId: subjectId,
+      kind: kind,
+      ocrText: ocrText,
+    );
+    _documents.insert(0, document);
+    await _saveDocuments();
+    notifyListeners();
+    return document;
+  }
+
+  // --- Subjects ---
 
   Future<SubjectModel> createSubject({
     required String name,
@@ -126,15 +198,22 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> deleteSubject(SubjectModel subject) async {
-    // Documents are not deleted; they fall back to Unsorted.
     for (var i = 0; i < _documents.length; i++) {
       if (_documents[i].subjectId == subject.id) {
         _documents[i] = _documents[i].copyWith(clearSubject: true);
       }
     }
+    for (var i = 0; i < _notes.length; i++) {
+      if (_notes[i].subjectId == subject.id) {
+        _notes[i] = _notes[i].copyWith(clearSubject: true);
+      }
+    }
     _subjects.removeWhere((s) => s.id == subject.id);
+    _learned.remove(subject.id);
     await _saveSubjects();
     await _saveDocuments();
+    await _saveNotes();
+    await _saveLearned();
     notifyListeners();
   }
 
@@ -148,11 +227,41 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- Documents / PDF creation ---
+  // --- Auto-organize: detection + learning ---
+
+  SubjectSuggestion? suggestSubject(String ocrText) {
+    final corpus = <String, String>{};
+    for (final s in _subjects) {
+      corpus[s.id] = documentsForSubject(s.id)
+          .map((d) => d.ocrText ?? '')
+          .join(' ');
+    }
+    return SubjectClassifier.suggest(
+      text: ocrText,
+      subjects: _subjects,
+      learnedKeywords: _learned,
+      corpusBySubject: corpus,
+    );
+  }
+
+  /// Called whenever a user files a document under a subject.
+  /// The top words of its OCR text become that subject's learned
+  /// keywords, so detection improves for this user over time.
+  Future<void> learnFromFiling(String? subjectId, String ocrText) async {
+    if (subjectId == null || ocrText.trim().isEmpty) return;
+    final top = SubjectClassifier.topWords(ocrText);
+    if (top.isEmpty) return;
+    final existing = _learned[subjectId] ?? <String>[];
+    _learned[subjectId] = {...existing, ...top}.take(60).toList();
+    await _saveLearned();
+  }
+
+  // --- Documents ---
 
   Future<DocumentModel> createPdfFromImages(
     List<XFile> images, {
     String? subjectId,
+    String? ocrText,
   }) async {
     if (images.isEmpty) throw Exception('Please select at least one image.');
     final pdf = pw.Document();
@@ -168,25 +277,114 @@ class AppProvider extends ChangeNotifier {
         ),
       );
     }
-    final directory = await getApplicationDocumentsDirectory();
-    final paperPilotDir = Directory('${directory.path}/PaperPilot');
-    if (!await paperPilotDir.exists()) {
-      await paperPilotDir.create(recursive: true);
-    }
+    final dir = await _paperPilotDir();
     final fileName = 'PaperPilot_${DateTime.now().millisecondsSinceEpoch}.pdf';
-    final file = File('${paperPilotDir.path}/$fileName');
+    final file = File('${dir.path}/$fileName');
     await file.writeAsBytes(await pdf.save());
-    final document = DocumentModel(
-      name: fileName,
-      path: file.path,
-      size: await file.length(),
-      createdAt: DateTime.now(),
+    final doc = await _registerFile(
+      file,
+      kind: 'pdf',
       subjectId: subjectId,
+      ocrText: ocrText,
     );
-    _documents.insert(0, document);
-    await _saveDocuments();
-    notifyListeners();
-    return document;
+    await learnFromFiling(subjectId, ocrText ?? '');
+    return doc;
+  }
+
+  /// Registers a scanned PDF/image set produced by the AI Cam.
+  Future<DocumentModel> registerScanned({
+    String? pdfPath,
+    required List<String> imagePaths,
+    String? subjectId,
+    String? ocrText,
+  }) async {
+    final dir = await _paperPilotDir();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    if (pdfPath != null) {
+      final target = File('${dir.path}/Scan_$stamp.pdf');
+      await File(pdfPath).copy(target.path);
+      final doc = await _registerFile(
+        target,
+        kind: 'pdf',
+        subjectId: subjectId,
+        ocrText: ocrText,
+      );
+      await learnFromFiling(subjectId, ocrText ?? '');
+      return doc;
+    }
+    return createPdfFromImages(
+      imagePaths.map((p) => XFile(p)).toList(),
+      subjectId: subjectId,
+      ocrText: ocrText,
+    );
+  }
+
+  Future<DocumentModel> createPdfFromText({
+    required String title,
+    required String body,
+    String? subjectId,
+  }) async {
+    final pdf = pw.Document();
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (_) => [
+          pw.Text(
+            title,
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 16),
+          ...body
+              .split('\n')
+              .map(
+                (line) => pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 6),
+                  child: pw.Text(line, style: const pw.TextStyle(fontSize: 12)),
+                ),
+              ),
+        ],
+      ),
+    );
+    final dir = await _paperPilotDir();
+    final safeTitle = _safeFileName(title);
+    final file = File(
+      '${dir.path}/${safeTitle}_${DateTime.now().millisecondsSinceEpoch}.pdf',
+    );
+    await file.writeAsBytes(await pdf.save());
+    return _registerFile(
+      file,
+      kind: 'pdf',
+      subjectId: subjectId,
+      displayName: '$safeTitle.pdf',
+    );
+  }
+
+  Future<DocumentModel> createWordFromText({
+    required String title,
+    required String body,
+    String? subjectId,
+  }) async {
+    final dir = await _paperPilotDir();
+    final safeTitle = _safeFileName(title);
+    final file = File(
+      '${dir.path}/${safeTitle}_${DateTime.now().millisecondsSinceEpoch}.docx',
+    );
+    await file.writeAsBytes(DocxService.create(title: title, body: body));
+    return _registerFile(
+      file,
+      kind: 'docx',
+      subjectId: subjectId,
+      displayName: '$safeTitle.docx',
+    );
+  }
+
+  String _safeFileName(String title) {
+    final cleaned = title
+        .trim()
+        .replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '')
+        .replaceAll(RegExp(r'\s+'), '_');
+    return cleaned.isEmpty ? 'Document' : cleaned;
   }
 
   Future<void> deleteDocument(DocumentModel document) async {
@@ -194,6 +392,55 @@ class AppProvider extends ChangeNotifier {
     if (await file.exists()) await file.delete();
     _documents.removeWhere((d) => d.path == document.path);
     await _saveDocuments();
+    notifyListeners();
+  }
+
+  // --- Notes ---
+
+  Future<NoteModel> saveNote({
+    String? id,
+    required String title,
+    required String body,
+    String? subjectId,
+  }) async {
+    if (id == null) {
+      final note = NoteModel(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: title.trim().isEmpty ? 'Untitled note' : title.trim(),
+        body: body,
+        subjectId: subjectId,
+        updatedAt: DateTime.now(),
+      );
+      _notes.add(note);
+      await _saveNotes();
+      notifyListeners();
+      return note;
+    }
+    final index = _notes.indexWhere((n) => n.id == id);
+    final updated = _notes[index].copyWith(
+      title: title.trim().isEmpty ? 'Untitled note' : title.trim(),
+      body: body,
+      subjectId: subjectId,
+      clearSubject: subjectId == null,
+      updatedAt: DateTime.now(),
+    );
+    _notes[index] = updated;
+    await _saveNotes();
+    notifyListeners();
+    return updated;
+  }
+
+  Future<void> togglePinNote(NoteModel note) async {
+    final index = _notes.indexWhere((n) => n.id == note.id);
+    if (index == -1) return;
+    _notes[index] = _notes[index].copyWith(pinned: !note.pinned);
+    await _saveNotes();
+    notifyListeners();
+  }
+
+  Future<void> deleteNote(NoteModel note) async {
+    _notes.removeWhere((n) => n.id == note.id);
+    await _saveNotes();
     notifyListeners();
   }
 }

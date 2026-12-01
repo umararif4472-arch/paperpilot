@@ -20,13 +20,25 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   String _filter = 'all';
+  String _query = '';
 
   List<DocumentModel> _visible(AppProvider app) {
-    return switch (_filter) {
+    var docs = switch (_filter) {
       'all' => app.documents,
       'unsorted' => app.documentsForSubject(null),
       _ => app.documentsForSubject(_filter),
     };
+    if (_query.isNotEmpty) {
+      final q = _query.toLowerCase();
+      docs = docs
+          .where(
+            (d) =>
+                d.name.toLowerCase().contains(q) ||
+                (d.ocrText ?? '').toLowerCase().contains(q),
+          )
+          .toList();
+    }
+    return docs;
   }
 
   @override
@@ -75,6 +87,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ],
             ),
             const SizedBox(height: 18),
+            TextField(
+              onChanged: (v) => setState(() => _query = v.trim()),
+              decoration: const InputDecoration(
+                hintText: 'Search files and scanned text…',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
+            ),
+            const SizedBox(height: 14),
             SizedBox(
               height: 38,
               child: ListView(
@@ -167,11 +187,15 @@ class _DocumentTile extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: subject == null
-              ? AppTheme.chipBackground
+              ? (document.isWord
+                    ? const Color(0xFFE3EFFB)
+                    : AppTheme.chipBackground)
               : Color(subject.colorValue),
           child: Icon(
-            Icons.picture_as_pdf,
-            color: subject == null ? AppTheme.primary : Colors.white,
+            document.isWord ? Icons.description : Icons.picture_as_pdf,
+            color: subject == null
+                ? (document.isWord ? const Color(0xFF185ABD) : AppTheme.primary)
+                : Colors.white,
           ),
         ),
         title: Text(
@@ -180,6 +204,7 @@ class _DocumentTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
+          '${document.isWord ? 'Word' : 'PDF'} • '
           '${document.formattedSize} • ${document.formattedDate}'
           '${subject == null ? '' : ' • ${subject.name}'}',
         ),
@@ -194,12 +219,17 @@ class _DocumentTile extends StatelessWidget {
         trailing: PopupMenuButton<String>(
           onSelected: (action) async {
             if (action == 'move') {
-              final id = await showSubjectPicker(
+              final pick = await showSubjectPicker(
                 context,
                 currentSubjectId: document.subjectId,
               );
-              if (context.mounted) {
-                await context.read<AppProvider>().assignSubject(document, id);
+              if (pick != null && context.mounted) {
+                final provider = context.read<AppProvider>();
+                await provider.assignSubject(document, pick.subjectId);
+                await provider.learnFromFiling(
+                  pick.subjectId,
+                  document.ocrText ?? '',
+                );
               }
             } else if (action == 'delete') {
               if (context.mounted) {
