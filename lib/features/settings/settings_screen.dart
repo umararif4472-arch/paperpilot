@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../providers/app_provider.dart';
+import '../../services/google_auth_service.dart';
+import '../auth/sign_in_screen.dart';
+import '../legal/privacy_policy_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -31,6 +34,8 @@ class SettingsScreen extends StatelessWidget {
               style: TextStyle(color: AppTheme.secondaryText),
             ),
             const SizedBox(height: 28),
+            _ProfileCard(),
+            const SizedBox(height: 16),
             _SettingTile(
               icon: Icons.school_outlined,
               title: 'My Subjects',
@@ -58,37 +63,50 @@ class SettingsScreen extends StatelessWidget {
                       ? 'No seed keywords'
                       : s.keywords.join(', '),
                 ),
-                trailing: IconButton(
-                  tooltip: 'Delete subject',
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.redAccent,
-                  ),
-                  onPressed: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (d) => AlertDialog(
-                        title: Text('Delete ${s.name}?'),
-                        content: const Text(
-                          'Its files and notes will move to Unsorted. '
-                          'They will not be deleted.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(d, false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(d, true),
-                            child: const Text('Delete'),
-                          ),
-                        ],
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit subject',
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: AppTheme.goldDark,
                       ),
-                    );
-                    if (ok == true && context.mounted) {
-                      await context.read<AppProvider>().deleteSubject(s);
-                    }
-                  },
+                      onPressed: () => showEditSubjectDialog(context, s),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete subject',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (d) => AlertDialog(
+                            title: Text('Delete ${s.name}?'),
+                            content: const Text(
+                              'Its files and notes will move to Unsorted. '
+                              'They will not be deleted.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(d, false),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(d, true),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok == true && context.mounted) {
+                          await context.read<AppProvider>().deleteSubject(s);
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ),
             const _SettingTile(
@@ -96,10 +114,14 @@ class SettingsScreen extends StatelessWidget {
               title: 'Storage',
               subtitle: 'Your files are stored locally on this device.',
             ),
-            const _SettingTile(
+            _SettingTile(
               icon: Icons.lock_outline,
-              title: 'Privacy',
+              title: 'Privacy Policy',
               subtitle: 'Offline-first. Nothing leaves your phone.',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+              ),
             ),
             const _SettingTile(
               icon: Icons.auto_awesome_outlined,
@@ -112,7 +134,7 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.info_outline,
               title: 'About PaperPilot',
               subtitle:
-                  'Version 1.3.0 — Your documents. Organized. '
+                  'Version 1.4.0 — Your documents. Organized. '
                   'Optimized. Ready.',
             ),
           ],
@@ -149,6 +171,177 @@ class _SettingTile extends StatelessWidget {
           ? null
           : const Icon(Icons.add_circle_outline, color: AppTheme.primary),
       onTap: onTap,
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppProvider>();
+    final profile = app.profile;
+    if (profile == null) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppTheme.obsidian,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.person_outline, color: AppTheme.champagne),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Not signed in',
+                    style: TextStyle(
+                      color: AppTheme.ivory,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    'Google or university CMS — optional.',
+                    style: TextStyle(color: AppTheme.champagne, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SignInScreen()),
+              ),
+              child: const Text('Sign in'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.pureWhite,
+        border: Border.all(color: AppTheme.border),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppTheme.obsidian,
+                backgroundImage: profile.photoUrl != null
+                    ? NetworkImage(profile.photoUrl!)
+                    : null,
+                child: profile.photoUrl == null
+                    ? Text(
+                        profile.initials,
+                        style: const TextStyle(color: AppTheme.champagne),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      profile.isGoogle
+                          ? (profile.email ?? '')
+                          : 'University CMS profile (this device)',
+                      style: const TextStyle(
+                        color: AppTheme.mutedText,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (profile.rollNumber != null)
+                      Text(
+                        profile.rollNumber!,
+                        style: const TextStyle(
+                          color: AppTheme.goldDark,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.badge_outlined, size: 16),
+                label: Text(
+                  profile.rollNumber == null
+                      ? 'Add roll number'
+                      : 'Edit roll number',
+                ),
+                onPressed: () async {
+                  final controller = TextEditingController(
+                    text: profile.rollNumber ?? '',
+                  );
+                  final roll = await showDialog<String>(
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: const Text('Roll number'),
+                      content: TextField(
+                        controller: controller,
+                        decoration: const InputDecoration(
+                          hintText: 'F24-BSSE-0072',
+                        ),
+                        textCapitalization: TextCapitalization.characters,
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(d),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(d, controller.text),
+                          child: const Text('Save'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (roll != null && context.mounted) {
+                    final err = await context
+                        .read<AppProvider>()
+                        .updateRollNumber(roll);
+                    if (err != null && context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(err)));
+                    }
+                  }
+                },
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.logout, size: 16),
+                label: const Text('Sign out'),
+                onPressed: () async {
+                  await GoogleAuthService.signOut();
+                  if (context.mounted) {
+                    await context.read<AppProvider>().signOut();
+                  }
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

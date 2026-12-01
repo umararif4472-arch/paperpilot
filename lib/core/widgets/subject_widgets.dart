@@ -75,6 +75,58 @@ Future<SubjectModel?> showCreateSubjectDialog(BuildContext context) {
   );
 }
 
+/// Dialog to edit an existing subject's name and keywords.
+Future<void> showEditSubjectDialog(BuildContext context, SubjectModel subject) {
+  final nameController = TextEditingController(text: subject.name);
+  final keywordsController = TextEditingController(
+    text: subject.keywords.join(', '),
+  );
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Edit subject'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: nameController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Subject name'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: keywordsController,
+            decoration: const InputDecoration(
+              labelText: 'Keywords (optional)',
+              hintText: 'motion, force, velocity',
+              helperText: 'Helps PaperPilot recognise this subject later.',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            if (nameController.text.trim().isEmpty) return;
+            await dialogContext.read<AppProvider>().updateSubject(
+              subject,
+              name: nameController.text,
+              keywords: keywordsController.text.split(','),
+            );
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Result of the subject picker. A null return from [showSubjectPicker]
 /// means the user dismissed the sheet without choosing.
 class SubjectPick {

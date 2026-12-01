@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/document_model.dart';
+import '../data/models/profile_model.dart';
 import '../data/models/note_model.dart';
 import '../data/models/subject_model.dart';
 import '../services/docx_service.dart';
@@ -19,6 +21,7 @@ class AppProvider extends ChangeNotifier {
   static const String _subjectsKey = 'paperpilot_subjects';
   static const String _notesKey = 'paperpilot_notes';
   static const String _learnedKey = 'paperpilot_learned_keywords';
+  static const String _profileKey = 'paperpilot_profile';
 
   // Editorial, muted subject tones — no neon, no rainbow cards.
   static const List<int> subjectColors = [
@@ -36,6 +39,7 @@ class AppProvider extends ChangeNotifier {
   final List<SubjectModel> _subjects = [];
   final List<NoteModel> _notes = [];
   final Map<String, List<String>> _learned = {};
+  ProfileModel? _profile;
   bool _isLoading = false;
 
   List<DocumentModel> get documents => List.unmodifiable(_documents);
@@ -50,6 +54,9 @@ class AppProvider extends ChangeNotifier {
   }
 
   bool get isLoading => _isLoading;
+
+  ProfileModel? get profile => _profile;
+  bool get isSignedIn => _profile != null;
 
   int get totalSize => _documents.fold(0, (sum, d) => sum + d.size);
 
@@ -97,6 +104,12 @@ class AppProvider extends ChangeNotifier {
             e.map((x) => NoteModel.fromJson(Map<String, dynamic>.from(x))),
           );
       });
+      final profileData = await prefs.getString(_profileKey);
+      if (profileData != null) {
+        _profile = ProfileModel.fromJson(
+          Map<String, dynamic>.from(jsonDecode(profileData) as Map),
+        );
+      }
       final learnedData = await prefs.getString(_learnedKey);
       if (learnedData != null) {
         final decoded = jsonDecode(learnedData) as Map<String, dynamic>;
@@ -272,6 +285,124 @@ class AppProvider extends ChangeNotifier {
       subjectId: subjectId,
       displayName: displayName,
     );
+  }
+
+  // --- Profile & sign-in (all on-device) ---
+
+  Future<void> _saveProfile() async {
+    final prefs = SharedPreferencesAsync();
+    if (_profile == null) {
+      await prefs.remove(_profileKey);
+    } else {
+      await prefs.setString(_profileKey, jsonEncode(_profile!.toJson()));
+    }
+    notifyListeners();
+  }
+
+  static String _hashPassword(String roll, String password) =>
+      sha256.convert(utf8.encode('$roll::$password')).toString();
+
+  /// Creates a local CMS-pattern profile. Format-checked only —
+  /// no university server verifies this.
+  Future<String?> cmsSignUp({
+    required String name,
+    required String rollNumber,
+    required String password,
+  }) async {
+    final roll = ProfileModel.normalizeRoll(rollNumber);
+    if (name.trim().isEmpty) return 'Please enter your name.';
+    if (!ProfileModel.isValidRoll(roll)) {
+      return 'Roll number must look like F24-BSSE-0072.';
+    }
+    if (password.length < 6) {
+      return 'Password must be at least 6 characters.';
+    }
+    _profile = ProfileModel(
+      name: name.trim(),
+      rollNumber: roll,
+      authType: 'cms',
+      passwordHash: _hashPassword(roll, password),
+    );
+    await _saveProfile();
+    return null;
+  }
+
+  Future<String?> cmsSignIn({
+    required String rollNumber,
+    required String password,
+  }) async {
+    final roll = ProfileModel.normalizeRoll(rollNumber);
+    final existing = _profile;
+    if (existing == null || existing.authType != 'cms') {
+      return 'No CMS profile on this device yet — create one first.';
+    }
+    if (existing.rollNumber != roll) return 'Roll number not found.';
+    if (existing.passwordHash != _hashPassword(roll, password)) {
+      return 'Wrong password.';
+    }
+    notifyListeners();
+    return null;
+  }
+
+  bool get hasCmsProfile => _profile != null && _profile!.authType == 'cms';
+
+  Future<void> setGoogleProfile({
+    required String name,
+    required String email,
+    String? photoUrl,
+  }) async {
+    _profile = ProfileModel(
+      name: name,
+      rollNumber: _profile?.rollNumber,
+      email: email,
+      photoUrl: photoUrl,
+      authType: 'google',
+    );
+    await _saveProfile();
+  }
+
+  Future<String?> updateRollNumber(String rollNumber) async {
+    final roll = ProfileModel.normalizeRoll(rollNumber);
+    if (!ProfileModel.isValidRoll(roll)) {
+      return 'Roll number must look like F24-BSSE-0072.';
+    }
+    _profile = _profile?.copyWith(rollNumber: roll);
+    await _saveProfile();
+    return null;
+  }
+
+  Future<void> updateProfileName(String name) async {
+    if (name.trim().isEmpty) return;
+    _profile = _profile?.copyWith(name: name.trim());
+    await _saveProfile();
+  }
+
+  Future<void> signOut() async {
+    _profile = null;
+    await _saveProfile();
+  }
+
+  // --- Subjects: edit ---
+
+  Future<void> updateSubject(
+    SubjectModel subject, {
+    required String name,
+    required List<String> keywords,
+  }) async {
+    final i = _subjects.indexWhere((s) => s.id == subject.id);
+    if (i < 0) return;
+    _subjects[i] = SubjectModel(
+      id: subject.id,
+      name: name.trim(),
+      keywords: keywords
+          .map((k) => k.trim().toLowerCase())
+          .where((k) => k.isNotEmpty)
+          .toList(),
+      colorValue: subject.colorValue,
+      createdAt: subject.createdAt,
+    );
+    await _saveSubjects();
+    notifyListeners();
   }
 
   // --- Documents ---

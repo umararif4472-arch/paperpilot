@@ -73,7 +73,9 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 34),
 
             Text(
-              _greeting,
+              app.profile == null
+                  ? _greeting
+                  : '$_greeting, ${app.profile!.name.split(' ').first}',
               style: const TextStyle(
                 fontSize: 14,
                 color: AppTheme.mutedText,
