@@ -31,10 +31,25 @@ jobs:
       - name: Test
         run: flutter test
 
+      - name: Restore release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$HOME/.config/paperpilot"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$HOME/.config/paperpilot/paperpilot-release.keystore"
+
       - name: Build release APK (universal)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release
 
       - name: Build release APK (arm64 only, smaller)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release --split-per-abi --target-platform android-arm64
 
       - name: Upload APK

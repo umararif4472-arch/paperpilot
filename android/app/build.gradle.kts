@@ -29,10 +29,30 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            // Fixed PaperPilot release key. In CI the keystore file is
+            // decoded from GitHub secrets to this path; locally it may
+            // not exist, in which case release falls back to debug.
+            val ksPath = System.getenv("PAPERPILOT_KEYSTORE")
+                ?: "${System.getProperty("user.home")}/.config/paperpilot/paperpilot-release.keystore"
+            storeFile = file(ksPath)
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("KEY_ALIAS") ?: "paperpilot"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+        }
+    }
+
     buildTypes {
         release {
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val releaseConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseConfig.storeFile?.exists() == true &&
+                (System.getenv("KEYSTORE_PASSWORD") ?: "").isNotEmpty()
+            ) {
+                releaseConfig
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
