@@ -4,30 +4,39 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/create_flows.dart';
 import '../text_tool/text_tool_screen.dart';
 
+/// Tools dashboard — Editorial Paper style.
+/// Honest states: working tools act, in-development tools are
+/// clearly labelled and never pretend to work.
 class ToolsScreen extends StatelessWidget {
   const ToolsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    void soon(String name) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$name is in development — coming soon.')),
+      );
+    }
+
     final tools = <(IconData, String, String, bool, VoidCallback?)>[
       (
-        Icons.document_scanner_rounded,
-        'AI Cam Scanner',
-        'Edge detect, crop, auto-file by subject',
+        Icons.document_scanner_outlined,
+        'Scan Document',
+        'AI Cam with edge detection, crop and filters',
         true,
         () => scanWithAiCam(context),
       ),
       (
         Icons.image_outlined,
         'Images to PDF',
-        'Convert photos into a PDF',
+        'Convert photos into a clean PDF',
         true,
         () => createPdfFromGallery(context),
       ),
       (
         Icons.text_snippet_outlined,
         'Text to PDF',
-        'Write text, get a clean PDF',
+        'Write text, export a polished PDF',
         true,
         () => Navigator.push(
           context,
@@ -39,7 +48,7 @@ class ToolsScreen extends StatelessWidget {
       (
         Icons.description_outlined,
         'Text to Word',
-        'Write text, get a .docx file',
+        'Write text, export a real .docx file',
         true,
         () => Navigator.push(
           context,
@@ -49,58 +58,92 @@ class ToolsScreen extends StatelessWidget {
         ),
       ),
       (
-        Icons.abc_rounded,
-        'Image to Text',
-        'Extract text from a photo (OCR)',
+        Icons.abc_outlined,
+        'OCR — Text Recognition',
+        'Extract text from any photo, on-device',
         true,
         () => extractTextFromImage(context),
       ),
       (
         Icons.school_outlined,
         'Auto-Organize',
-        'Learns your subjects from every filing',
+        'Detects your subjects and files notes for you',
         true,
         () => ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
               'Always on: scan or convert, and PaperPilot suggests the '
-              'subject. Every choice you make teaches it.',
+              'subject. Every choice teaches it.',
             ),
           ),
         ),
       ),
-      (Icons.compress_rounded, 'PDF Compression', 'Coming soon', false, null),
-      (Icons.merge_type_rounded, 'Merge PDFs', 'Coming soon', false, null),
-      (Icons.content_cut_rounded, 'Split PDF', 'Coming soon', false, null),
+      (
+        Icons.compress_outlined,
+        'Compress PDF',
+        'In development',
+        false,
+        () => soon('Compress PDF'),
+      ),
+      (
+        Icons.merge_type_outlined,
+        'Merge PDF',
+        'In development',
+        false,
+        () => soon('Merge PDF'),
+      ),
+      (
+        Icons.content_cut_outlined,
+        'Split PDF',
+        'In development',
+        false,
+        () => soon('Split PDF'),
+      ),
+      (
+        Icons.reorder_outlined,
+        'Reorder Pages',
+        'In development',
+        false,
+        () => soon('Reorder Pages'),
+      ),
+      (
+        Icons.preview_outlined,
+        'PDF Preview',
+        'In development',
+        false,
+        () => soon('PDF Preview'),
+      ),
     ];
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'All Tools',
+              'Tools',
               style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.dark,
+                fontSize: 27,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.obsidian,
+                letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             const Text(
-              'Everything works offline, on your phone.',
-              style: TextStyle(color: AppTheme.secondaryText),
+              'Professional tools. All offline, all on your phone.',
+              style: TextStyle(color: AppTheme.mutedText),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             Expanded(
               child: GridView.builder(
+                padding: const EdgeInsets.only(bottom: 20),
                 itemCount: tools.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  crossAxisSpacing: 13,
-                  mainAxisSpacing: 13,
-                  childAspectRatio: 0.98,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.94,
                 ),
                 itemBuilder: (context, index) {
                   final tool = tools[index];
@@ -111,29 +154,40 @@ class ToolsScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppTheme.pureWhite,
+                        border: Border.all(color: AppTheme.border),
                         borderRadius: BorderRadius.circular(19),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircleAvatar(
-                            backgroundColor: working
-                                ? AppTheme.chipBackground
-                                : const Color(0xFFF0F0F4),
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: working
+                                  ? AppTheme.obsidian
+                                  : const Color(0xFFF0EEE7),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
                             child: Icon(
                               tool.$1,
                               color: working
-                                  ? AppTheme.primary
-                                  : AppTheme.secondaryText,
-                              size: 22,
+                                  ? AppTheme.champagne
+                                  : AppTheme.mutedText,
+                              size: 21,
                             ),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             tool.$2,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: working
+                                  ? AppTheme.obsidian
+                                  : AppTheme.mutedText,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -141,8 +195,11 @@ class ToolsScreen extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               color: working
-                                  ? AppTheme.teal
-                                  : AppTheme.secondaryText,
+                                  ? AppTheme.goldDark
+                                  : AppTheme.mutedText,
+                              fontWeight: working
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                             ),
                           ),
                         ],

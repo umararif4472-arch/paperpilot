@@ -13,7 +13,8 @@ void main() {
   testWidgets('Home shows AI Cam and all five tabs', (tester) async {
     await tester.pumpWidget(app());
     await tester.pump();
-    expect(find.text('AI CAM'), findsOneWidget);
+    expect(find.text('Your documents,\nunder control.'), findsOneWidget);
+    expect(find.text('Scan Document'), findsOneWidget);
     expect(find.text('Images to PDF'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Notes'), findsWidgets);
@@ -36,8 +37,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Tools'));
     await tester.pump();
-    expect(find.text('All Tools'), findsOneWidget);
-    expect(find.text('AI Cam Scanner'), findsOneWidget);
+    expect(find.text('Tools'), findsWidgets);
+    expect(find.text('Scan Document'), findsOneWidget);
     await tester.drag(find.byType(GridView), const Offset(0, -300));
     await tester.pump();
     expect(find.text('Text to Word'), findsOneWidget);

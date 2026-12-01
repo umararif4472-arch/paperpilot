@@ -59,8 +59,6 @@ class _NotesScreenState extends State<NotesScreen> {
         backgroundColor: Colors.transparent,
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _openEditor(),
-          backgroundColor: AppTheme.primary,
-          foregroundColor: Colors.white,
           icon: const Icon(Icons.edit_note_rounded),
           label: const Text('New note'),
         ),

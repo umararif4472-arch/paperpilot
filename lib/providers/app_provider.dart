@@ -20,15 +20,16 @@ class AppProvider extends ChangeNotifier {
   static const String _notesKey = 'paperpilot_notes';
   static const String _learnedKey = 'paperpilot_learned_keywords';
 
+  // Editorial, muted subject tones — no neon, no rainbow cards.
   static const List<int> subjectColors = [
-    0xFF5146E5,
-    0xFF0E9F6E,
-    0xFFD97706,
-    0xFFDB2777,
-    0xFF2563EB,
-    0xFF7C3AED,
-    0xFFDC2626,
-    0xFF0F766E,
+    0xFF17191F, // obsidian
+    0xFF8A6D2F, // antique gold
+    0xFF5F7263, // sage
+    0xFF4A5A6A, // slate
+    0xFF7A4A3A, // clay
+    0xFF5B4A68, // muted plum
+    0xFF3E5C58, // deep teal-grey
+    0xFF6B5B3E, // bronze
   ];
 
   final List<DocumentModel> _documents = [];
@@ -386,6 +387,19 @@ class AppProvider extends ChangeNotifier {
         .replaceAll(RegExp(r'\s+'), '_');
     return cleaned.isEmpty ? 'Document' : cleaned;
   }
+
+  Future<void> toggleFavorite(DocumentModel document) async {
+    final index = _documents.indexWhere((d) => d.path == document.path);
+    if (index == -1) return;
+    _documents[index] = _documents[index].copyWith(
+      favorite: !document.favorite,
+    );
+    await _saveDocuments();
+    notifyListeners();
+  }
+
+  List<DocumentModel> get favorites =>
+      _documents.where((d) => d.favorite).toList();
 
   Future<void> deleteDocument(DocumentModel document) async {
     final file = File(document.path);

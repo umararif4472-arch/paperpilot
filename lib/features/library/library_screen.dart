@@ -3,14 +3,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
 import '../../providers/app_provider.dart';
 
-/// Library with user-created subject folders.
-/// Filter values: 'all', 'unsorted', or a subject id.
+/// Editorial document library: search, subject filters, favorites,
+/// grid/list views, share and delete.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -19,13 +21,15 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  String _filter = 'all';
+  String _filter = 'all'; // all | unsorted | favorites | subject id
   String _query = '';
+  bool _grid = false;
 
   List<DocumentModel> _visible(AppProvider app) {
     var docs = switch (_filter) {
       'all' => app.documents,
       'unsorted' => app.documentsForSubject(null),
+      'favorites' => app.favorites,
       _ => app.documentsForSubject(_filter),
     };
     if (_query.isNotEmpty) {
@@ -45,15 +49,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     final docs = _visible(app);
-    // If the selected subject was deleted, fall back to All.
     if (_filter != 'all' &&
         _filter != 'unsorted' &&
+        _filter != 'favorites' &&
         app.subjectById(_filter) == null) {
       _filter = 'all';
     }
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -64,25 +68,37 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'My Documents',
+                        'Library',
                         style: TextStyle(
-                          fontSize: 25,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.dark,
+                          fontSize: 27,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.obsidian,
+                          letterSpacing: -0.5,
                         ),
                       ),
-                      SizedBox(height: 6),
+                      SizedBox(height: 4),
                       Text(
-                        'Your documents, stored on this device.',
-                        style: TextStyle(color: AppTheme.secondaryText),
+                        'Every document, beautifully filed.',
+                        style: TextStyle(color: AppTheme.mutedText),
                       ),
                     ],
                   ),
                 ),
-                IconButton.filledTonal(
+                IconButton(
+                  tooltip: _grid ? 'List view' : 'Grid view',
+                  onPressed: () => setState(() => _grid = !_grid),
+                  icon: Icon(
+                    _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                    color: AppTheme.obsidian,
+                  ),
+                ),
+                IconButton(
                   tooltip: 'New subject',
                   onPressed: () => showCreateSubjectDialog(context),
-                  icon: const Icon(Icons.create_new_folder_outlined),
+                  icon: const Icon(
+                    Icons.create_new_folder_outlined,
+                    color: AppTheme.obsidian,
+                  ),
                 ),
               ],
             ),
@@ -100,18 +116,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
-                  _filterChip('all', 'All', app.documents.length),
-                  _filterChip('unsorted', 'Unsorted', app.unsortedCount),
+                  _chip('all', 'All', app.documents.length),
+                  _chip('favorites', '★ Favorites', app.favorites.length),
+                  _chip('unsorted', 'Unsorted', app.unsortedCount),
                   for (final s in app.subjects)
-                    _filterChip(
-                      s.id,
-                      s.name,
-                      app.documentsForSubject(s.id).length,
-                    ),
+                    _chip(s.id, s.name, app.documentsForSubject(s.id).length),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             if (app.isLoading)
               const Expanded(child: Center(child: CircularProgressIndicator()))
             else if (docs.isEmpty)
@@ -120,36 +133,50 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.folder_open_rounded,
-                        size: 55,
-                        color: AppTheme.secondaryText,
-                      ),
-                      const SizedBox(height: 12),
+                      const PaperPilotLogo(size: 62),
+                      const SizedBox(height: 16),
                       Text(
                         app.documents.isEmpty
                             ? 'Your library is empty'
-                            : 'Nothing filed here yet',
+                            : 'Nothing matches here',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 6),
                       const Text(
-                        'Create your first PDF from Home.',
+                        'Scan a document or convert images from Home.',
                         style: TextStyle(
-                          color: AppTheme.secondaryText,
-                          fontSize: 12,
+                          color: AppTheme.mutedText,
+                          fontSize: 12.5,
                         ),
                       ),
                     ],
                   ),
                 ),
               )
+            else if (_grid)
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  itemCount: docs.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.92,
+                  ),
+                  itemBuilder: (context, i) => _GridCard(document: docs[i]),
+                ),
+              )
             else
               Expanded(
                 child: ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 20),
                   itemCount: docs.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) =>
-                      _DocumentTile(document: docs[index]),
+                  itemBuilder: (context, i) => _ListTile(document: docs[i]),
                 ),
               ),
           ],
@@ -158,22 +185,107 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget _filterChip(String value, String label, int count) {
+  Widget _chip(String value, String label, int count) {
     final selected = _filter == value;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         label: Text('$label ($count)'),
         selected: selected,
+        labelStyle: TextStyle(
+          color: selected ? AppTheme.champagne : AppTheme.obsidian,
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
         onSelected: (_) => setState(() => _filter = value),
       ),
     );
   }
 }
 
-class _DocumentTile extends StatelessWidget {
+Future<void> _open(BuildContext context, DocumentModel doc) async {
+  if (await File(doc.path).exists()) {
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(doc.path)], text: doc.name),
+    );
+  }
+}
+
+Future<void> _openFile(BuildContext context, DocumentModel doc) async {
+  if (await File(doc.path).exists()) {
+    await OpenFilex.open(doc.path);
+  } else if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('File not found.')));
+  }
+}
+
+Widget _docMenu(BuildContext context, DocumentModel document) {
+  return PopupMenuButton<String>(
+    onSelected: (action) async {
+      final provider = context.read<AppProvider>();
+      if (action == 'move') {
+        final pick = await showSubjectPicker(
+          context,
+          currentSubjectId: document.subjectId,
+        );
+        if (pick != null) {
+          await provider.assignSubject(document, pick.subjectId);
+          await provider.learnFromFiling(
+            pick.subjectId,
+            document.ocrText ?? '',
+          );
+        }
+      } else if (action == 'favorite') {
+        await provider.toggleFavorite(document);
+      } else if (action == 'share') {
+        await _open(context, document);
+      } else if (action == 'delete') {
+        await provider.deleteDocument(document);
+      }
+    },
+    itemBuilder: (_) => [
+      PopupMenuItem(
+        value: 'favorite',
+        child: Text(
+          document.favorite ? 'Remove from favorites' : 'Add to favorites',
+        ),
+      ),
+      const PopupMenuItem(value: 'move', child: Text('Move to subject')),
+      const PopupMenuItem(value: 'share', child: Text('Share')),
+      const PopupMenuItem(value: 'delete', child: Text('Delete')),
+    ],
+  );
+}
+
+class _TypeBadge extends StatelessWidget {
   final DocumentModel document;
-  const _DocumentTile({required this.document});
+  final double size;
+  const _TypeBadge({required this.document, this.size = 42});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: AppTheme.obsidian,
+        borderRadius: BorderRadius.circular(size * 0.26),
+      ),
+      child: Icon(
+        document.isWord
+            ? Icons.description_outlined
+            : Icons.picture_as_pdf_outlined,
+        color: AppTheme.champagne,
+        size: size * 0.48,
+      ),
+    );
+  }
+}
+
+class _ListTile extends StatelessWidget {
+  final DocumentModel document;
+  const _ListTile({required this.document});
 
   @override
   Widget build(BuildContext context) {
@@ -181,65 +293,87 @@ class _DocumentTile extends StatelessWidget {
     final subject = app.subjectById(document.subjectId);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.pureWhite,
+        border: Border.all(color: AppTheme.border),
         borderRadius: BorderRadius.circular(17),
       ),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: subject == null
-              ? (document.isWord
-                    ? const Color(0xFFE3EFFB)
-                    : AppTheme.chipBackground)
-              : Color(subject.colorValue),
-          child: Icon(
-            document.isWord ? Icons.description : Icons.picture_as_pdf,
-            color: subject == null
-                ? (document.isWord ? const Color(0xFF185ABD) : AppTheme.primary)
-                : Colors.white,
-          ),
-        ),
+        leading: _TypeBadge(document: document),
         title: Text(
           document.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${document.isWord ? 'Word' : 'PDF'} • '
-          '${document.formattedSize} • ${document.formattedDate}'
+          '${document.isWord ? 'Word' : 'PDF'} • ${document.formattedSize} • '
+          '${document.formattedDate}'
           '${subject == null ? '' : ' • ${subject.name}'}',
         ),
-        onTap: () async {
-          if (await File(document.path).exists()) {
-            await OpenFilex.open(document.path);
-          } else if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('File not found.')));
-          }
-        },
-        trailing: PopupMenuButton<String>(
-          onSelected: (action) async {
-            if (action == 'move') {
-              final pick = await showSubjectPicker(
-                context,
-                currentSubjectId: document.subjectId,
-              );
-              if (pick != null && context.mounted) {
-                final provider = context.read<AppProvider>();
-                await provider.assignSubject(document, pick.subjectId);
-                await provider.learnFromFiling(
-                  pick.subjectId,
-                  document.ocrText ?? '',
-                );
-              }
-            } else if (action == 'delete') {
-              if (context.mounted) {
-                await context.read<AppProvider>().deleteDocument(document);
-              }
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'move', child: Text('Move to subject')),
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
+        onTap: () => _openFile(context, document),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (document.favorite)
+              const Icon(Icons.star_rounded, color: AppTheme.gold, size: 19),
+            _docMenu(context, document),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GridCard extends StatelessWidget {
+  final DocumentModel document;
+  const _GridCard({required this.document});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppProvider>();
+    final subject = app.subjectById(document.subjectId);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.pureWhite,
+        border: Border.all(color: AppTheme.border),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: InkWell(
+        onTap: () => _openFile(context, document),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _TypeBadge(document: document, size: 46),
+                _docMenu(context, document),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              document.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${document.isWord ? 'Word' : 'PDF'} • ${document.formattedSize}\n'
+              '${document.formattedDate}'
+              '${subject == null ? '' : ' • ${subject.name}'}',
+              style: const TextStyle(
+                color: AppTheme.mutedText,
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+            if (document.favorite)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Icon(Icons.star_rounded, color: AppTheme.gold, size: 16),
+              ),
           ],
         ),
       ),

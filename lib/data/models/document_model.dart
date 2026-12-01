@@ -15,6 +15,8 @@ class DocumentModel {
   /// Powers search and subject detection learning.
   final String? ocrText;
 
+  final bool favorite;
+
   const DocumentModel({
     required this.name,
     required this.path,
@@ -23,9 +25,14 @@ class DocumentModel {
     this.subjectId,
     this.kind = 'pdf',
     this.ocrText,
+    this.favorite = false,
   });
 
-  DocumentModel copyWith({String? subjectId, bool clearSubject = false}) {
+  DocumentModel copyWith({
+    String? subjectId,
+    bool clearSubject = false,
+    bool? favorite,
+  }) {
     return DocumentModel(
       name: name,
       path: path,
@@ -34,6 +41,7 @@ class DocumentModel {
       subjectId: clearSubject ? null : (subjectId ?? this.subjectId),
       kind: kind,
       ocrText: ocrText,
+      favorite: favorite ?? this.favorite,
     );
   }
 
@@ -46,6 +54,7 @@ class DocumentModel {
       'subjectId': subjectId,
       'kind': kind,
       'ocrText': ocrText,
+      'favorite': favorite,
     };
   }
 
@@ -58,6 +67,7 @@ class DocumentModel {
       subjectId: json['subjectId'] as String?,
       kind: json['kind'] as String? ?? 'pdf',
       ocrText: json['ocrText'] as String?,
+      favorite: json['favorite'] as bool? ?? false,
     );
   }
 

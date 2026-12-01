@@ -114,11 +114,7 @@ class _TextToolScreenState extends State<TextToolScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                gradient: _isWord
-                    ? const LinearGradient(
-                        colors: [Color(0xFF2B7CD3), Color(0xFF185ABD)],
-                      )
-                    : AppTheme.heroGradient,
+                gradient: AppTheme.heroGradient,
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
