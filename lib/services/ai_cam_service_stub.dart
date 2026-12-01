@@ -8,7 +8,8 @@ class ScanOutcome {
 class OcrOutcome {
   final String text;
   final String? error;
-  const OcrOutcome({this.text = '', this.error});
+  final String? engine;
+  const OcrOutcome({this.text = '', this.error, this.engine});
   bool get hasText => text.trim().isNotEmpty;
 }
 
@@ -21,4 +22,8 @@ class AiCamService {
       const OcrOutcome(error: 'Text recognition works on your phone.');
 
   static Future<String> extractText(String imagePath) async => '';
+
+  static Future<String?> scanPageWithEdgeDetection({
+    bool fromGallery = false,
+  }) async => null;
 }

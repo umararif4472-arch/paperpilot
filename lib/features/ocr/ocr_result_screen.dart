@@ -11,7 +11,13 @@ import '../text_tool/text_tool_screen.dart';
 class OcrResultScreen extends StatelessWidget {
   final String text;
   final String? error;
-  const OcrResultScreen({super.key, required this.text, this.error});
+  final String? engine;
+  const OcrResultScreen({
+    super.key,
+    required this.text,
+    this.error,
+    this.engine,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +85,8 @@ class OcrResultScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '${text.trim().split(RegExp(r'\s+')).length} words recognised on this device',
+                  '${text.trim().split(RegExp(r'\s+')).length} words recognised on this device'
+                  '${engine == null ? '' : ' • engine: $engine'}',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

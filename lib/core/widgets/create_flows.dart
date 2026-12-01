@@ -77,8 +77,9 @@ Future<void> scanWithAiCam(BuildContext context) async {
             'The Google document scanner could not run on this phone '
             '($scanError). This usually means its Play Services module '
             'is still downloading or needs an update.\n\n'
-            'You can still scan right now using photos — PaperPilot '
-            'will OCR them and file them the same way.',
+            'No problem — PaperPilot has a built-in scanner that '
+            'needs no Google services: live edge detection, crop and '
+            'filters, then the same OCR and subject filing.',
           ),
           actions: [
             TextButton(
@@ -87,13 +88,13 @@ Future<void> scanWithAiCam(BuildContext context) async {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(d, true),
-              child: const Text('Use photos instead'),
+              child: const Text('Use built-in scanner'),
             ),
           ],
         ),
       );
       if (useFallback == true && context.mounted) {
-        await createPdfFromGallery(context);
+        await scanWithBuiltInScanner(context);
       }
     }
     return;
@@ -171,4 +172,76 @@ Future<void> extractTextFromImage(BuildContext context) async {
       builder: (_) => OcrResultScreen(text: outcome.text, error: outcome.error),
     ),
   );
+}
+
+/// Built-in scanner flow (no Google Play services): edge-detection
+/// camera (or gallery crop) page by page, then the normal
+/// OCR + AI subject filing into a PDF.
+Future<void> scanWithBuiltInScanner(BuildContext context) async {
+  if (!AiCamService.isSupported) {
+    _snack(context, 'Scanning works on your phone — open PaperPilot there.');
+    return;
+  }
+  final pages = <String>[];
+  while (context.mounted) {
+    final fromGallery = pages.isEmpty
+        ? await showModalBottomSheet<bool>(
+            // Loop condition is the mounted guard for this context.
+            // ignore: use_build_context_synchronously
+            context: context,
+            builder: (sheet) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.photo_camera_outlined),
+                    title: const Text('Scan with camera'),
+                    subtitle: const Text('Edge detection + crop, built in'),
+                    onTap: () => Navigator.pop(sheet, false),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: const Text('Pick from gallery'),
+                    subtitle: const Text('Crop a photo you already have'),
+                    onTap: () => Navigator.pop(sheet, true),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : false;
+    if (fromGallery == null || !context.mounted) break;
+    String? path;
+    try {
+      path = await AiCamService.scanPageWithEdgeDetection(
+        fromGallery: fromGallery,
+      );
+    } catch (e) {
+      if (context.mounted) _snack(context, 'Built-in scanner failed: $e');
+      break;
+    }
+    if (path == null) break;
+    pages.add(path);
+    if (!context.mounted) break;
+    final addMore = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Page ${pages.length} scanned'),
+        content: const Text('Add another page, or finish and file it?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Finish'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Add page'),
+          ),
+        ],
+      ),
+    );
+    if (addMore != true) break;
+  }
+  if (pages.isEmpty || !context.mounted) return;
+  await _fileImagesAsPdf(context, pages);
 }

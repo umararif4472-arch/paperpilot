@@ -1,7 +1,7 @@
 name: paperpilot
 description: An offline-first PDF and document toolkit.
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.4.1+6
 
 environment:
   sdk: '>=3.13.7 <4.0.0'
@@ -26,6 +26,8 @@ dependencies:
   firebase_core: ^5.2.0
   firebase_auth: ^7.1.0
   google_sign_in: ^7.2.0
+  edge_detection: ^1.1.3
+  flutter_tesseract_ocr: ^0.4.32
 
 dev_dependencies:
   flutter_test:
@@ -36,6 +38,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo/paperpilot_logo.png
+    - assets/tessdata/
+    - assets/tessdata_config.json
 
 flutter_native_splash:
   color: "#17191F"
