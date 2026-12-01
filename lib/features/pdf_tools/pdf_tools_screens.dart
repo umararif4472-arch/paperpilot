@@ -3,6 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+
 import '../../core/theme/app_theme.dart';
 import '../../data/models/document_model.dart';
 import '../../providers/app_provider.dart';
@@ -275,11 +279,46 @@ class _CompressScreenState extends State<CompressScreen> {
       final dir = await app.paperPilotDirPath();
       final name = 'Compressed_${_stamp()}.pdf';
       final out = '$dir/$name';
-      await PdfOpsService.compress(
-        path: _selected!.path,
-        outputPath: out,
-        scale: _scale,
-      );
+      // Pipeline: render pages -> compress each page image with
+      // flutter_image_compress -> rebuild the PDF from the smaller
+      // images. Falls back to the native re-render if anything in
+      // the pipeline fails.
+      try {
+        final quality = _scale >= 1.4
+            ? 82
+            : _scale >= 1.0
+            ? 62
+            : 42;
+        final pages = await PdfOpsService.renderPages(
+          inputPath: _selected!.path,
+          outputDir: '$dir/compress_${_stamp()}',
+        );
+        if (pages.isEmpty) throw Exception('No pages rendered');
+        final pdf = pw.Document();
+        for (final pagePath in pages) {
+          final compressed = await FlutterImageCompress.compressWithFile(
+            pagePath,
+            quality: quality,
+            format: CompressFormat.jpeg,
+          );
+          final bytes = compressed ?? await File(pagePath).readAsBytes();
+          final image = pw.MemoryImage(bytes);
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a4,
+              build: (context) =>
+                  pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)),
+            ),
+          );
+        }
+        await File(out).writeAsBytes(await pdf.save());
+      } catch (_) {
+        await PdfOpsService.compress(
+          path: _selected!.path,
+          outputPath: out,
+          scale: _scale,
+        );
+      }
       final doc = await app.registerProducedPdf(out, displayName: name);
       if (mounted) {
         _snack(
