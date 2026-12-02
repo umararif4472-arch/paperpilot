@@ -133,8 +133,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: c9cc90a7423913d50740f14f828b09de65b12201
-      resolved-ref: c9cc90a7423913d50740f14f828b09de65b12201
+      ref: "3fad32f47e7442c9a260116136dc3cbc0c765bc6"
+      resolved-ref: "3fad32f47e7442c9a260116136dc3cbc0c765bc6"
       url: "https://github.com/umararif4472-arch/edge_detection.git"
     source: git
     version: "1.1.3"
