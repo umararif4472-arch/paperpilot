@@ -28,8 +28,8 @@ dependencies:
   google_sign_in: ^7.2.0
   edge_detection:
     git:
-      url: https://github.com/sawankumarbundelkhandi/edge_detection.git
-      ref: 01bf3196b8b307f5a685f60dcabe30682d280cef
+      url: https://github.com/umararif4472-arch/edge_detection.git
+      ref: c9cc90a7423913d50740f14f828b09de65b12201
   flutter_tesseract_ocr: ^0.4.32
   flutter_image_compress: ^2.5.1
 
