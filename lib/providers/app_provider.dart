@@ -274,6 +274,45 @@ class AppProvider extends ChangeNotifier {
   Future<String> paperPilotDirPath() async => (await _paperPilotDir()).path;
 
   /// Registers a PDF produced by a tool (merge/split/compress/reorder).
+  /// Imports an existing PDF into the library: chunk-copies it into
+  /// the PaperPilot folder reporting REAL progress (bytes copied /
+  /// total bytes), then reports an indeterminate phase while the
+  /// document is registered (organizing).
+  Future<DocumentModel> importPdfFile(
+    File source, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    if (!await source.exists()) {
+      throw Exception('That file could not be read.');
+    }
+    final dir = await _paperPilotDir();
+    final baseName = source.path.split('/').last;
+    var target = File('${dir.path}/$baseName');
+    var counter = 1;
+    while (await target.exists()) {
+      counter++;
+      final dot = baseName.lastIndexOf('.');
+      final stem = dot > 0 ? baseName.substring(0, dot) : baseName;
+      final ext = dot > 0 ? baseName.substring(dot) : '';
+      target = File('${dir.path}/${stem}_$counter$ext');
+    }
+    final total = await source.length();
+    final sink = target.openWrite();
+    var copied = 0;
+    try {
+      await for (final chunk in source.openRead()) {
+        sink.add(chunk);
+        copied += chunk.length;
+        if (total > 0) onProgress?.call(copied / total);
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    onProgress?.call(null); // organizing (indeterminate)
+    return _registerFile(target, kind: 'pdf');
+  }
+
   Future<DocumentModel> registerProducedPdf(
     String path, {
     required String displayName,

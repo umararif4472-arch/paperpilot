@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/animated_import_button.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
@@ -123,6 +125,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     _chip(s.id, s.name, app.documentsForSubject(s.id).length),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+            AnimatedImportButton(
+              onPick: () async {
+                final files = await FilePicker.pickFiles(
+                  type: FileType.custom,
+                  allowedExtensions: ['pdf'],
+                );
+                if (files.isEmpty || files.first.path == null) return null;
+                final file = files.first;
+                return (path: file.path!, name: file.name);
+              },
+              onImport: (path, onProgress) async {
+                await app.importPdfFile(File(path), onProgress: onProgress);
+              },
             ),
             const SizedBox(height: 16),
             if (app.isLoading)

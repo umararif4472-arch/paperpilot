@@ -1,7 +1,7 @@
 name: paperpilot
 description: An offline-first PDF and document toolkit.
 publish_to: 'none'
-version: 1.4.1+6
+version: 1.4.2+7
 
 environment:
   sdk: '>=3.13.7 <4.0.0'
@@ -32,6 +32,7 @@ dependencies:
       ref: b71c39a4bb0ae42a2391a973247d5a450d309ff8
   flutter_tesseract_ocr: ^0.4.32
   flutter_image_compress: ^2.5.1
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:
