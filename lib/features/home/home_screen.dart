@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/create_flows.dart';
+import '../../core/widgets/dashboard_stats_strip.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../providers/app_provider.dart';
@@ -24,7 +25,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
-    final usedMb = app.totalSize / (1024 * 1024);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
@@ -98,7 +98,20 @@ class HomeScreen extends StatelessWidget {
               'Your documents. Organized. Optimized. Ready.',
               style: TextStyle(fontSize: 13.5, color: AppTheme.mutedText),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
+
+            // Dashboard summary strip (real counts + on-disk size)
+            DashboardStatsStrip(
+              documents: app.documents.length,
+              subjects: app.subjects.length,
+              storageBytes: app.totalSize,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Everything lives on this device. No account, no cloud.',
+              style: TextStyle(color: AppTheme.mutedText, fontSize: 11.5),
+            ),
+            const SizedBox(height: 22),
 
             // Primary action — Scan (obsidian card, gold action)
             GestureDetector(
@@ -465,58 +478,6 @@ class HomeScreen extends StatelessWidget {
                 );
               }),
             const SizedBox(height: 18),
-
-            // Storage overview
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppTheme.pureWhite,
-                border: Border.all(color: AppTheme.border),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Local storage',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      Text(
-                        '${usedMb.toStringAsFixed(1)} MB • '
-                        '${app.documents.length} documents • '
-                        '${app.notes.length} notes',
-                        style: const TextStyle(
-                          color: AppTheme.mutedText,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: (usedMb / 100).clamp(0.02, 1),
-                      minHeight: 6,
-                      backgroundColor: AppTheme.chipBackground,
-                      color: AppTheme.gold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Everything lives on this device. No account, no cloud.',
-                    style: TextStyle(color: AppTheme.mutedText, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
