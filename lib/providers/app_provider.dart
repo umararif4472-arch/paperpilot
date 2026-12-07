@@ -274,16 +274,44 @@ class AppProvider extends ChangeNotifier {
   Future<String> paperPilotDirPath() async => (await _paperPilotDir()).path;
 
   /// Registers a PDF produced by a tool (merge/split/compress/reorder).
-  /// Imports an existing PDF into the library: chunk-copies it into
-  /// the PaperPilot folder reporting REAL progress (bytes copied /
-  /// total bytes), then reports an indeterminate phase while the
-  /// document is registered (organizing).
+  /// File types the universal opener can read (Phase A).
+  static const supportedImportExtensions = {
+    'pdf',
+    'jpg',
+    'jpeg',
+    'png',
+    'docx',
+    'xlsx',
+    'pptx',
+    'txt',
+    'md',
+    'csv',
+    'json',
+  };
+
+  static String extensionOf(String path) {
+    final name = path.split('/').last;
+    final dot = name.lastIndexOf('.');
+    return dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+  }
+
+  /// Imports an existing file into the library: chunk-copies it
+  /// into the PaperPilot folder reporting REAL progress (bytes
+  /// copied / total bytes), then reports an indeterminate phase
+  /// while the document is registered (organizing). Unsupported
+  /// types fail honestly with a clear message.
   Future<DocumentModel> importPdfFile(
     File source, {
     void Function(double? progress)? onProgress,
   }) async {
     if (!await source.exists()) {
       throw Exception('That file could not be read.');
+    }
+    final ext = extensionOf(source.path);
+    if (!supportedImportExtensions.contains(ext)) {
+      throw Exception(
+        'PaperPilot can\'t open ${ext.isEmpty ? 'this file' : '.$ext'} yet.',
+      );
     }
     final dir = await _paperPilotDir();
     final baseName = source.path.split('/').last;
@@ -310,7 +338,7 @@ class AppProvider extends ChangeNotifier {
       await sink.close();
     }
     onProgress?.call(null); // organizing (indeterminate)
-    return _registerFile(target, kind: 'pdf');
+    return _registerFile(target, kind: ext);
   }
 
   Future<DocumentModel> registerProducedPdf(

@@ -73,6 +73,32 @@ class DocumentModel {
 
   bool get isWord => kind == 'docx';
 
+  /// File extension (lowercase, no dot) from the file name.
+  String get extension {
+    final dot = name.lastIndexOf('.');
+    return dot > 0 ? name.substring(dot + 1).toLowerCase() : kind;
+  }
+
+  bool get isImage => const {'jpg', 'jpeg', 'png'}.contains(extension);
+  bool get isPdf => extension == 'pdf';
+  bool get isSpreadsheet => extension == 'xlsx';
+  bool get isPresentation => extension == 'pptx';
+  bool get isTextFile => const {'txt', 'md', 'csv', 'json'}.contains(extension);
+
+  /// Short human label for badges and subtitles.
+  String get typeLabel => switch (extension) {
+    'pdf' => 'PDF',
+    'docx' => 'Word',
+    'xlsx' => 'Excel',
+    'pptx' => 'PowerPoint',
+    'jpg' || 'jpeg' || 'png' => 'Image',
+    'txt' => 'Text',
+    'md' => 'Markdown',
+    'csv' => 'CSV',
+    'json' => 'JSON',
+    _ => extension.toUpperCase(),
+  };
+
   String get formattedSize {
     if (size < 1024) return '$size B';
     if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';

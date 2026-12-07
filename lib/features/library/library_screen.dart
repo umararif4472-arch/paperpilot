@@ -11,6 +11,7 @@ import '../../core/widgets/animated_import_button.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
+import '../viewer/file_viewer_screens.dart';
 import '../../providers/app_provider.dart';
 
 /// Editorial document library: search, subject filters, favorites,
@@ -129,10 +130,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             const SizedBox(height: 14),
             AnimatedImportButton(
               onPick: () async {
-                final files = await FilePicker.pickFiles(
-                  type: FileType.custom,
-                  allowedExtensions: ['pdf'],
-                );
+                final files = await FilePicker.pickFiles(type: FileType.any);
                 if (files.isEmpty || files.first.path == null) return null;
                 final file = files.first;
                 return (path: file.path!, name: file.name);
@@ -228,7 +226,13 @@ Future<void> _open(BuildContext context, DocumentModel doc) async {
   }
 }
 
+/// Primary tap: the in-app universal viewer (Phase A).
 Future<void> _openFile(BuildContext context, DocumentModel doc) async {
+  await openDocumentViewer(context, doc);
+}
+
+/// Secondary: hand the file to another app on the phone.
+Future<void> _openExternally(BuildContext context, DocumentModel doc) async {
   if (await File(doc.path).exists()) {
     await OpenFilex.open(doc.path);
   } else if (context.mounted) {
@@ -253,6 +257,8 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
             document.ocrText ?? '',
           );
         }
+      } else if (action == 'external') {
+        await _openExternally(context, document);
       } else if (action == 'favorite') {
         await provider.toggleFavorite(document);
       } else if (action == 'share') {
@@ -262,6 +268,10 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
       }
     },
     itemBuilder: (_) => [
+      const PopupMenuItem(
+        value: 'external',
+        child: Text('Open in another app'),
+      ),
       PopupMenuItem(
         value: 'favorite',
         child: Text(
@@ -290,9 +300,14 @@ class _TypeBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.26),
       ),
       child: Icon(
-        document.isWord
-            ? Icons.description_outlined
-            : Icons.picture_as_pdf_outlined,
+        switch (document.extension) {
+          'pdf' => Icons.picture_as_pdf_outlined,
+          'docx' => Icons.description_outlined,
+          'xlsx' => Icons.table_chart_outlined,
+          'pptx' => Icons.slideshow_outlined,
+          'jpg' || 'jpeg' || 'png' => Icons.image_outlined,
+          _ => Icons.article_outlined,
+        },
         color: AppTheme.champagne,
         size: size * 0.48,
       ),
@@ -323,7 +338,7 @@ class _ListTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${document.isWord ? 'Word' : 'PDF'} • ${document.formattedSize} • '
+          '${document.typeLabel} • ${document.formattedSize} • '
           '${document.formattedDate}'
           '${subject == null ? '' : ' • ${subject.name}'}',
         ),
