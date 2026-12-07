@@ -11,6 +11,7 @@ import '../../core/widgets/animated_import_button.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
+import '../viewer/converter_sheet.dart';
 import '../viewer/file_viewer_screens.dart';
 import '../../providers/app_provider.dart';
 
@@ -257,6 +258,8 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
             document.ocrText ?? '',
           );
         }
+      } else if (action == 'convert') {
+        await showConverterSheet(context, document);
       } else if (action == 'external') {
         await _openExternally(context, document);
       } else if (action == 'favorite') {
@@ -268,6 +271,7 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
       }
     },
     itemBuilder: (_) => [
+      const PopupMenuItem(value: 'convert', child: Text('Convert to…')),
       const PopupMenuItem(
         value: 'external',
         child: Text('Open in another app'),

@@ -9,6 +9,10 @@ import '../../providers/app_provider.dart';
 import '../../services/ai_cam_service.dart';
 import '../../services/file_readers.dart';
 import '../../services/pdf_ops_service.dart';
+import '../editor/image_edit_screen.dart';
+import '../editor/pdf_markup_screen.dart';
+import '../editor/text_editor_screen.dart';
+import '../editor/xlsx_edit_screen.dart';
 import '../ocr/ocr_result_screen.dart';
 
 /// Universal opener (Phase A): routes a library document to its
@@ -25,7 +29,7 @@ Future<void> openDocumentViewer(BuildContext context, DocumentModel doc) async {
   if (!context.mounted) return;
   final screen = switch (doc.extension) {
     'pdf' => PdfViewScreen(document: doc),
-    'jpg' || 'jpeg' || 'png' => ImageViewScreen(document: doc),
+    'jpg' || 'jpeg' || 'png' || 'webp' => ImageViewScreen(document: doc),
     'docx' => DocxViewScreen(document: doc),
     'xlsx' => XlsxViewScreen(document: doc),
     'pptx' => PptxViewScreen(document: doc),
@@ -45,10 +49,17 @@ class _ViewerScaffold extends StatelessWidget {
   final String title;
   final String typeLabel;
   final Widget child;
+
+  /// Optional edit action (Phase B/C). When null the banner is the
+  /// honest view-only notice.
+  final VoidCallback? onEdit;
+  final String? editLabel;
   const _ViewerScaffold({
     required this.title,
     required this.typeLabel,
     required this.child,
+    this.onEdit,
+    this.editLabel,
   });
 
   @override
@@ -78,8 +89,9 @@ class _ViewerScaffold extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '$typeLabel • View only — editing in the same '
-                    'format arrives in a later phase',
+                    onEdit == null
+                        ? '$typeLabel • View only'
+                        : '$typeLabel • View — or tap Edit to change it',
                     style: const TextStyle(
                       color: AppTheme.champagne,
                       fontSize: 11.5,
@@ -87,6 +99,23 @@ class _ViewerScaffold extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onEdit != null)
+                  TextButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 15,
+                      color: AppTheme.gold,
+                    ),
+                    label: Text(
+                      editLabel ?? 'Edit',
+                      style: const TextStyle(
+                        color: AppTheme.gold,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -168,6 +197,12 @@ class _PdfViewScreenState extends State<PdfViewScreen> {
     return _ViewerScaffold(
       title: widget.document.name,
       typeLabel: 'PDF',
+      editLabel: 'Annotate',
+      onEdit: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PdfMarkupScreen(document: widget.document),
+        ),
+      ),
       child: _loading || _error != null
           ? _LoadingError(error: _error)
           : ListView.separated(
@@ -193,6 +228,10 @@ class ImageViewScreen extends StatelessWidget {
     return _ViewerScaffold(
       title: document.name,
       typeLabel: 'Image',
+      editLabel: 'Edit image',
+      onEdit: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ImageEditScreen(document: document)),
+      ),
       child: Stack(
         children: [
           Positioned.fill(
@@ -242,6 +281,9 @@ class DocxViewScreen extends StatelessWidget {
     return _ViewerScaffold(
       title: document.name,
       typeLabel: 'Word',
+      onEdit: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => TextEditorScreen(document: document)),
+      ),
       child: FutureBuilder<String>(
         future: File(document.path).readAsBytes().then((b) => docxToText(b)),
         builder: (context, snapshot) {
@@ -276,6 +318,9 @@ class XlsxViewScreen extends StatelessWidget {
     return _ViewerScaffold(
       title: document.name,
       typeLabel: 'Excel',
+      onEdit: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => XlsxEditScreen(document: document)),
+      ),
       child: FutureBuilder<List<XlsxSheet>>(
         future: File(document.path).readAsBytes().then((b) => xlsxSheets(b)),
         builder: (context, snapshot) {
@@ -444,6 +489,9 @@ class TextFileViewScreen extends StatelessWidget {
     return _ViewerScaffold(
       title: document.name,
       typeLabel: document.typeLabel,
+      onEdit: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => TextEditorScreen(document: document)),
+      ),
       child: FutureBuilder<String>(
         future: File(document.path)
             .readAsBytes()

@@ -280,6 +280,7 @@ class AppProvider extends ChangeNotifier {
     'jpg',
     'jpeg',
     'png',
+    'webp',
     'docx',
     'xlsx',
     'pptx',
@@ -339,6 +340,48 @@ class AppProvider extends ChangeNotifier {
     }
     onProgress?.call(null); // organizing (indeterminate)
     return _registerFile(target, kind: ext);
+  }
+
+  /// Re-reads a document's size after an in-place edit.
+  Future<void> refreshDocument(DocumentModel doc) async {
+    final index = _documents.indexWhere((d) => d.path == doc.path);
+    if (index == -1) return;
+    final file = File(doc.path);
+    if (await file.exists()) {
+      _documents[index] = _documents[index].copyWith(size: await file.length());
+      await _saveDocuments();
+      notifyListeners();
+    }
+  }
+
+  /// Registers an externally produced file (converter/editor
+  /// output) that already lives inside the PaperPilot folder.
+  Future<DocumentModel> registerExistingFile(
+    String path, {
+    String? displayName,
+    String? subjectId,
+  }) async {
+    final ext = extensionOf(path);
+    return _registerFile(
+      File(path),
+      kind: ext,
+      displayName: displayName,
+      subjectId: subjectId,
+    );
+  }
+
+  Future<String> newOutputPath(String fileName) async {
+    final dir = await _paperPilotDir();
+    var target = File('${dir.path}/$fileName');
+    var counter = 1;
+    while (await target.exists()) {
+      counter++;
+      final dot = fileName.lastIndexOf('.');
+      final stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+      final ext = dot > 0 ? fileName.substring(dot) : '';
+      target = File('${dir.path}/${stem}_$counter$ext');
+    }
+    return target.path;
   }
 
   Future<DocumentModel> registerProducedPdf(

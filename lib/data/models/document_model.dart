@@ -32,11 +32,12 @@ class DocumentModel {
     String? subjectId,
     bool clearSubject = false,
     bool? favorite,
+    int? size,
   }) {
     return DocumentModel(
       name: name,
       path: path,
-      size: size,
+      size: size ?? this.size,
       createdAt: createdAt,
       subjectId: clearSubject ? null : (subjectId ?? this.subjectId),
       kind: kind,
@@ -79,7 +80,7 @@ class DocumentModel {
     return dot > 0 ? name.substring(dot + 1).toLowerCase() : kind;
   }
 
-  bool get isImage => const {'jpg', 'jpeg', 'png'}.contains(extension);
+  bool get isImage => const {'jpg', 'jpeg', 'png', 'webp'}.contains(extension);
   bool get isPdf => extension == 'pdf';
   bool get isSpreadsheet => extension == 'xlsx';
   bool get isPresentation => extension == 'pptx';
@@ -91,7 +92,7 @@ class DocumentModel {
     'docx' => 'Word',
     'xlsx' => 'Excel',
     'pptx' => 'PowerPoint',
-    'jpg' || 'jpeg' || 'png' => 'Image',
+    'jpg' || 'jpeg' || 'png' || 'webp' => 'Image',
     'txt' => 'Text',
     'md' => 'Markdown',
     'csv' => 'CSV',
