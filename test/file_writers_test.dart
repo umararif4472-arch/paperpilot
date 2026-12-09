@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paperpilot/services/file_readers.dart';
+import 'package:paperpilot/providers/app_provider.dart';
 import 'package:paperpilot/services/file_writers.dart';
 
 void main() {
@@ -49,6 +50,22 @@ void main() {
     ];
     final csv = rowsToCsv(rows);
     expect(csvToRows(csv), rows);
+  });
+
+  test('incoming-file support: extensions the opener registers', () {
+    // The "Open with"/share path imports through the same support
+    // list as Add document.
+    for (final ext in [
+      'pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'png', 'txt', 'csv', 'json',
+    ]) {
+      expect(AppProvider.supportedImportExtensions.contains(ext), isTrue);
+    }
+    expect(AppProvider.extensionOf('/tmp/Notes.PDF'), 'pdf');
+    expect(AppProvider.extensionOf('/tmp/archive.zip'), 'zip');
+    expect(
+      AppProvider.supportedImportExtensions.contains('zip'),
+      isFalse,
+    );
   });
 
   test('converter matrix never offers same-format or json targets', () {

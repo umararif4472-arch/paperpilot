@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/theme/app_theme.dart';
+import 'services/incoming_files.dart';
 import 'features/home/home_screen.dart';
 import 'features/library/library_screen.dart';
 import 'features/notes/notes_screen.dart';
@@ -16,6 +17,7 @@ class PaperPilotApp extends StatelessWidget {
       title: 'PaperPilot',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      navigatorKey: IncomingFiles.navigatorKey,
       home: const MainNavigation(),
     );
   }
@@ -30,6 +32,13 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // "Open with" / share-sheet files, cold start + while running.
+    IncomingFiles.start();
+  }
 
   final List<Widget> _screens = const [
     HomeScreen(),

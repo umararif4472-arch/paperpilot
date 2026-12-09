@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -78,6 +79,12 @@ class AppProvider extends ChangeNotifier {
 
   // --- Loading / saving ---
 
+  final Completer<void> _readyCompleter = Completer<void>();
+
+  /// Completes when the first loadAll() finishes — incoming
+  /// share/open intents wait for this before importing.
+  Future<void> get ready => _readyCompleter.future;
+
   Future<void> loadAll() async {
     _isLoading = true;
     notifyListeners();
@@ -126,6 +133,7 @@ class AppProvider extends ChangeNotifier {
     }
     _isLoading = false;
     notifyListeners();
+    if (!_readyCompleter.isCompleted) _readyCompleter.complete();
   }
 
   Future<void> _loadList(
