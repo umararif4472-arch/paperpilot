@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -95,8 +97,13 @@ class _XlsxEditScreenState extends State<XlsxEditScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'Save failed. Please try again.'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -176,7 +183,10 @@ class _XlsxEditScreenState extends State<XlsxEditScreen> {
                         ? Padding(
                             padding: const EdgeInsets.all(28),
                             child: Text(
-                              _error.toString().replaceFirst('Exception: ', ''),
+                              humanError(
+                                _error!,
+                                fallback: 'Could not open this spreadsheet for editing.',
+                              ),
                               textAlign: TextAlign.center,
                               style: const TextStyle(color: AppTheme.mutedText),
                             ),

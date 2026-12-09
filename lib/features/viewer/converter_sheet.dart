@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -81,6 +83,15 @@ Future<void> showConverterSheet(BuildContext context, DocumentModel doc) async {
     );
   } catch (e) {
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(content: Text('Conversion failed: $e')));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          humanError(
+            e,
+            fallback: 'Conversion failed. That file may be damaged.',
+          ),
+        ),
+      ),
+    );
   }
 }

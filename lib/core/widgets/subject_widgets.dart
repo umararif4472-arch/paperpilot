@@ -1,3 +1,5 @@
+import '../human_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -61,9 +63,7 @@ Future<SubjectModel?> showCreateSubjectDialog(BuildContext context) {
                     Navigator.pop(dialogContext, subject);
                   }
                 } catch (e) {
-                  setState(
-                    () => error = e.toString().replaceFirst('Exception: ', ''),
-                  );
+                  setState(() => error = humanError(e));
                 }
               },
               child: const Text('Create'),

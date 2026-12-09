@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -54,7 +56,10 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) {
         _snack(
           GoogleAuthService.available
-              ? 'Google sign-in failed: $e'
+              ? humanError(
+                  e,
+                  fallback: 'Google sign-in failed. Please try again.',
+                )
               : 'Google Sign-In needs its one-time Firebase setup, '
                     'which is still pending for this build. '
                     'The CMS sign-in below works fully right now.',

@@ -1,3 +1,5 @@
+import '../human_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -45,7 +47,9 @@ Future<void> _fileImagesAsPdf(
     );
     if (context.mounted) _snack(context, '${doc.name} created successfully!');
   } catch (e) {
-    if (context.mounted) _snack(context, 'Could not create PDF: $e');
+    if (context.mounted) {
+      _snack(context, humanError(e, fallback: 'Could not create the PDF.'));
+    }
   }
 }
 
@@ -123,7 +127,9 @@ Future<void> scanWithAiCam(BuildContext context) async {
     );
     if (context.mounted) _snack(context, 'Scan saved: ${doc.name}');
   } catch (e) {
-    if (context.mounted) _snack(context, 'Could not save scan: $e');
+    if (context.mounted) {
+      _snack(context, humanError(e, fallback: 'Could not save the scan.'));
+    }
   }
 }
 
@@ -217,7 +223,12 @@ Future<void> scanWithBuiltInScanner(BuildContext context) async {
         fromGallery: fromGallery,
       );
     } catch (e) {
-      if (context.mounted) _snack(context, 'Built-in scanner failed: $e');
+      if (context.mounted) {
+        _snack(
+          context,
+          humanError(e, fallback: 'The built-in scanner could not open.'),
+        );
+      }
       break;
     }
     if (path == null) break;

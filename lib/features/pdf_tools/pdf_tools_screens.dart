@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -146,7 +148,15 @@ class _MergeScreenState extends State<MergeScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) _snack(context, 'Merge failed: $e');
+      if (mounted) {
+        _snack(
+          context,
+          humanError(
+            e,
+            fallback: 'Merge failed. One of the PDFs may be damaged.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -229,7 +239,12 @@ class _SplitScreenState extends State<SplitScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) _snack(context, 'Split failed: $e');
+      if (mounted) {
+        _snack(
+          context,
+          humanError(e, fallback: 'Split failed. This PDF may be damaged.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -329,7 +344,12 @@ class _CompressScreenState extends State<CompressScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) _snack(context, 'Compress failed: $e');
+      if (mounted) {
+        _snack(
+          context,
+          humanError(e, fallback: 'Compress failed. This PDF may be damaged.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -414,7 +434,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
-        _snack(context, 'Could not render this PDF: $e');
+        _snack(context, humanError(e, fallback: 'Could not render this PDF.'));
       }
     }
   }
@@ -442,7 +462,12 @@ class _PreviewScreenState extends State<PreviewScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) _snack(context, 'Reorder failed: $e');
+      if (mounted) {
+        _snack(
+          context,
+          humanError(e, fallback: 'Reorder failed. This PDF may be damaged.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

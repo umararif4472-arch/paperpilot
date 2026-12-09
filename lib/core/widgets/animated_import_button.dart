@@ -1,3 +1,5 @@
+import '../human_error.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -105,7 +107,7 @@ class _AnimatedImportButtonState extends State<AnimatedImportButton>
       if (!mounted) return;
       setState(() {
         _state = _ImportState.error;
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = humanError(e, fallback: 'Could not add that file.');
       });
       _shake.forward(from: 0);
       await Future<void>.delayed(const Duration(seconds: 3));

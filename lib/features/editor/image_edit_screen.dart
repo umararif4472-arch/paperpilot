@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -70,8 +72,13 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
       await _setBytes(Uint8List.fromList(img.encodeJpg(result, quality: 92)));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Edit failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'That edit could not be applied.'),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -192,8 +199,13 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'Save failed. Please try again.'),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:edge_detection/edge_detection.dart';
 import 'package:flutter_tesseract_ocr/flutter_tesseract_ocr.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
@@ -60,7 +62,6 @@ class AiCamService {
   /// from data bundled inside the app, so Image → Text works on
   /// every phone. Real errors from both engines are reported.
   static Future<OcrOutcome> extractTextDetailed(String imagePath) async {
-    Object? mlError;
     for (var attempt = 0; attempt < 2; attempt++) {
       final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
       try {
@@ -71,9 +72,12 @@ class AiCamService {
           return OcrOutcome(text: result.text, engine: 'ML Kit');
         }
       } catch (e) {
-        mlError = e;
+        debugPrint('ML Kit OCR attempt failed: $e');
       } finally {
-        await recognizer.close();
+        // Closing must never mask the OCR result or its error.
+        try {
+          await recognizer.close();
+        } catch (_) {}
       }
       if (attempt == 0) {
         await Future<void>.delayed(const Duration(milliseconds: 1200));
@@ -90,10 +94,11 @@ class AiCamService {
         return OcrOutcome(text: text, engine: 'Tesseract');
       }
     } catch (e) {
-      return OcrOutcome(
+      debugPrint('Tesseract OCR failed: $e');
+      return const OcrOutcome(
         error:
-            'Both text engines found no readable text. '
-            'ML Kit: ${mlError ?? 'no text'} • Tesseract: $e',
+            'Both text engines found no readable text in this image. '
+            'Try a clearer, well-lit photo.',
       );
     }
     return const OcrOutcome(

@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -137,7 +139,7 @@ class _LoadingError extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Text(
-            error.toString().replaceFirst('Exception: ', ''),
+            humanError(error!, fallback: 'Could not open this file.'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: AppTheme.mutedText),
           ),

@@ -1,6 +1,8 @@
 // The contexts below are re-fetched from the root navigator key
 // after every await, which is the safe pattern for intent handling.
 // ignore_for_file: use_build_context_synchronously
+import '../core/human_error.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -76,7 +78,10 @@ class IncomingFiles {
           importedCount++;
           firstImported ??= doc;
         } catch (e) {
-          lastError = e.toString().replaceFirst('Exception: ', '');
+          lastError = humanError(
+            e,
+            fallback: 'PaperPilot can\'t open that file.',
+          );
         }
       }
 
@@ -98,9 +103,11 @@ class IncomingFiles {
     } catch (e) {
       final navContext = navigatorKey.currentContext;
       if (navContext != null) {
-        ScaffoldMessenger.of(
-          navContext,
-        ).showSnackBar(SnackBar(content: Text('Could not open that file: $e')));
+        ScaffoldMessenger.of(navContext).showSnackBar(
+          SnackBar(
+            content: Text(humanError(e, fallback: 'Could not open that file.')),
+          ),
+        );
       }
     } finally {
       _handling = false;

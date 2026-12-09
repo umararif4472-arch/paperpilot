@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -79,8 +81,13 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'Save failed. Please try again.'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -139,7 +146,10 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(28),
                       child: Text(
-                        _error.toString().replaceFirst('Exception: ', ''),
+                        humanError(
+                          _error!,
+                          fallback: 'Could not open this file for editing.',
+                        ),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.mutedText),
                       ),

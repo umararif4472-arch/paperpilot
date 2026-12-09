@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -240,8 +242,13 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'Save failed. Please try again.'),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -346,7 +353,10 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                   ? Padding(
                       padding: const EdgeInsets.all(28),
                       child: Text(
-                        _error.toString().replaceFirst('Exception: ', ''),
+                        humanError(
+                          _error!,
+                          fallback: "Couldn't display this PDF page.",
+                        ),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.mutedText),
                       ),

@@ -1,3 +1,5 @@
+import '../../core/human_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -78,8 +80,9 @@ class _TextToolScreenState extends State<TextToolScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not save: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(humanError(e, fallback: 'Could not save.'))),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
