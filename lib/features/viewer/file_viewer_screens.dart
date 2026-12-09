@@ -183,9 +183,14 @@ class _PdfViewScreenState extends State<PdfViewScreen> {
         });
       }
     } catch (e) {
+      // Never surface a raw PlatformException to the user.
+      debugPrint('PDF render failed: $e');
       if (mounted) {
         setState(() {
-          _error = e;
+          _error = Exception(
+            "Couldn't display this PDF page. The file may be "
+            'damaged or in a format this viewer cannot render.',
+          );
           _loading = false;
         });
       }

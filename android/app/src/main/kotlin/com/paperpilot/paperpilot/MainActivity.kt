@@ -216,7 +216,9 @@ class MainActivity : FlutterActivity() {
                     if (scaled !== bitmap) scaled.recycle()
                     bitmap.recycle()
                 }
-                FileOutputStream(File(output)).use { doc.writeTo(it) }
+                val outFile = File(output)
+                outFile.parentFile?.mkdirs()
+                FileOutputStream(outFile).use { doc.writeTo(it) }
             } finally {
                 doc.close()
             }

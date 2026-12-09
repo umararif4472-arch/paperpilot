@@ -56,16 +56,21 @@ void main() {
     // The "Open with"/share path imports through the same support
     // list as Add document.
     for (final ext in [
-      'pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'png', 'txt', 'csv', 'json',
+      'pdf',
+      'docx',
+      'xlsx',
+      'pptx',
+      'jpg',
+      'png',
+      'txt',
+      'csv',
+      'json',
     ]) {
       expect(AppProvider.supportedImportExtensions.contains(ext), isTrue);
     }
     expect(AppProvider.extensionOf('/tmp/Notes.PDF'), 'pdf');
     expect(AppProvider.extensionOf('/tmp/archive.zip'), 'zip');
-    expect(
-      AppProvider.supportedImportExtensions.contains('zip'),
-      isFalse,
-    );
+    expect(AppProvider.supportedImportExtensions.contains('zip'), isFalse);
   });
 
   test('converter matrix never offers same-format or json targets', () {

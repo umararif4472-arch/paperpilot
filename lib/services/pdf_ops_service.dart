@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf_combiner/models/image_from_pdf_config.dart';
@@ -29,11 +31,15 @@ class PdfOpsService {
     );
   }
 
-  /// Renders every page of a PDF to an image (for Preview / Reorder).
+  /// Renders every page of a PDF to images (viewer, markup,
+  /// converter). The output directory is created FIRST —
+  /// pdf_combiner writes image_1.png… into it without creating it,
+  /// which crashed the viewer with ENOENT (v1.6.1 bug).
   static Future<List<String>> renderPages({
     required String inputPath,
     required String outputDir,
-  }) {
+  }) async {
+    await Directory(outputDir).create(recursive: true);
     return PdfCombiner.createImageFromPDF(
       input: MergeInput.path(inputPath),
       outputDirPath: outputDir,
