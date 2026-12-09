@@ -5,8 +5,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import '../data/models/document_model.dart';
 import '../features/viewer/file_viewer_screens.dart';
@@ -16,34 +16,42 @@ import '../providers/app_provider.dart';
 /// (ACTION_VIEW) and the share sheet (ACTION_SEND /
 /// SEND_MULTIPLE), both on cold start and while running.
 ///
-/// Each file goes through the SAME import path as "Add document"
-/// (copied into the library), then the first one opens straight
-/// in its viewer. Types PaperPilot cannot read get the honest
-/// unsupported message — never a crash.
+/// The native side (MainActivity) copies each shared file into
+/// the app cache and hands Dart plain file paths. Each file then
+/// goes through the SAME import path as "Add document", and the
+/// first one opens straight in its viewer. Types PaperPilot
+/// cannot read get the honest unsupported message — never a crash.
 class IncomingFiles {
   static final navigatorKey = GlobalKey<NavigatorState>();
 
-  static StreamSubscription<List<SharedMediaFile>>? _subscription;
+  static const _method = MethodChannel('paperpilot/incoming');
+  static const _stream = EventChannel('paperpilot/incoming_stream');
+
+  static StreamSubscription<dynamic>? _subscription;
   static bool _handling = false;
 
   /// Call once from the root widget: cold-start intent + stream.
   static void start() {
-    ReceiveSharingIntent.instance
-        .getInitialMedia()
+    _method
+        .invokeMethod<List<dynamic>>('getInitialFiles')
         .then((files) {
-          if (files.isNotEmpty) handle(files);
-          ReceiveSharingIntent.instance.reset();
+          if (files != null && files.isNotEmpty) handle(_toFiles(files));
         })
         .catchError((_) {});
-    _subscription ??= ReceiveSharingIntent.instance.getMediaStream().listen((
-      files,
-    ) {
-      if (files.isNotEmpty) handle(files);
-      ReceiveSharingIntent.instance.reset();
+    _subscription ??= _stream.receiveBroadcastStream().listen((event) {
+      if (event is List && event.isNotEmpty) handle(_toFiles(event));
     }, onError: (_) {});
   }
 
-  static Future<void> handle(List<SharedMediaFile> files) async {
+  static List<File> _toFiles(List<dynamic> raw) {
+    return [
+      for (final entry in raw)
+        if (entry is Map && entry['path'] is String)
+          File(entry['path'] as String),
+    ];
+  }
+
+  static Future<void> handle(List<File> files) async {
     if (_handling) return;
     _handling = true;
     try {
@@ -62,14 +70,9 @@ class IncomingFiles {
       DocumentModel? firstImported;
       var importedCount = 0;
       String? lastError;
-      for (final shared in files) {
-        if (shared.type == SharedMediaType.text ||
-            shared.type == SharedMediaType.url) {
-          lastError = 'PaperPilot opens files, not shared text or links.';
-          continue;
-        }
+      for (final file in files) {
         try {
-          final doc = await app.importPdfFile(File(shared.path));
+          final doc = await app.importPdfFile(file);
           importedCount++;
           firstImported ??= doc;
         } catch (e) {

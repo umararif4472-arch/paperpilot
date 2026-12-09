@@ -8,8 +8,12 @@ import android.graphics.pdf.PdfRenderer
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
@@ -21,8 +25,108 @@ class MainActivity : FlutterActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // --- Incoming files ("Open with" / share sheet) ---
+    // Files from the launch intent wait here until Dart asks;
+    // files arriving while the app runs go through the stream.
+    private var initialIncoming: List<Map<String, String>> = emptyList()
+    private var incomingSink: EventChannel.EventSink? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        initialIncoming = extractIncoming(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val files = extractIncoming(intent)
+        if (files.isNotEmpty()) {
+            val sink = incomingSink
+            if (sink != null) {
+                mainHandler.post { sink.success(files) }
+            } else {
+                initialIncoming = files
+            }
+        }
+    }
+
+    /// Copies every file Uri on the intent into the cache folder
+    /// and returns [{path, name}] maps Dart can import directly.
+    private fun extractIncoming(intent: Intent?): List<Map<String, String>> {
+        if (intent == null) return emptyList()
+        val uris = mutableListOf<Uri>()
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data?.let { uris.add(it) }
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+                    ?: intent.data?.let { uris.add(it) }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                    ?.let { uris.addAll(it) }
+            }
+            else -> return emptyList()
+        }
+        return uris.mapNotNull { uri -> copyToCache(uri) }
+    }
+
+    private fun copyToCache(uri: Uri): Map<String, String>? {
+        return try {
+            if (uri.scheme == "file") {
+                val f = File(uri.path ?: return null)
+                return mapOf("path" to f.absolutePath, "name" to f.name)
+            }
+            var name = "shared_file"
+            try {
+                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && cursor.moveToFirst()) {
+                        cursor.getString(idx)?.let { name = it }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            if (!name.contains('.')) {
+                val mime = contentResolver.getType(uri) ?: ""
+                val ext = android.webkit.MimeTypeMap.getSingleton()
+                    .getExtensionFromMimeType(mime)
+                if (ext != null) name = "$name.$ext"
+            }
+            val dir = File(cacheDir, "incoming").apply { mkdirs() }
+            val target = File(dir, name)
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            } ?: return null
+            mapOf("path" to target.absolutePath, "name" to target.name)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "paperpilot/incoming")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getInitialFiles") {
+                    val files = initialIncoming
+                    initialIncoming = emptyList()
+                    result.success(files)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "paperpilot/incoming_stream")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    incomingSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    incomingSink = null
+                }
+            })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "paperpilot/pdf_ops")
             .setMethodCallHandler { call, result ->
                 val path = call.argument<String>("path")

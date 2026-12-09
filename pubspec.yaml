@@ -36,8 +36,6 @@ dependencies:
   xml: ^7.1.0
   image: ^4.13.1
   crop_your_image: ^2.0.1
-  receive_sharing_intent: 1.8.1
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
