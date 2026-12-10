@@ -33,7 +33,9 @@ void main() {
     expect(await File(doc.path).readAsString(), extracted);
 
     // Convertible like any text file.
-    final targets = ConverterService.targetsFor(doc).map((t) => t.extension).toList();
+    final targets = ConverterService.targetsFor(doc)
+        .map((t) => t.extension)
+        .toList();
     expect(targets, contains('pdf'));
     expect(targets, contains('docx'));
 

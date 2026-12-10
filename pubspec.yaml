@@ -1,13 +1,15 @@
 name: paperpilot
 description: An offline-first PDF and document toolkit.
 publish_to: 'none'
-version: 1.8.0+15
+version: 1.8.1+16
 
 environment:
   sdk: '>=3.13.7 <4.0.0'
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   cupertino_icons: ^1.0.8
   provider: ^6.1.5+1

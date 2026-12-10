@@ -11,6 +11,7 @@ import '../../providers/app_provider.dart';
 import '../../services/docx_delta.dart';
 import '../../services/docx_rich.dart';
 import '../viewer/docx_rich_view.dart';
+import 'text_editor_screen.dart';
 
 /// Rich Word editor (v1.8.0): bold/italic/underline, headings,
 /// lists and alignment over the document's real formatting, saved
@@ -123,12 +124,34 @@ class _DocxEditorScreenState extends State<DocxEditorScreen> {
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(28),
-                child: Text(
-                  humanError(
-                    _error!,
-                    fallback: 'Could not open this Word file for editing.',
-                  ),
-                  textAlign: TextAlign.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      humanError(
+                        _error!,
+                        fallback:
+                            'This Word file could not be opened in the '
+                            'rich editor. You can still edit its text, '
+                            'or go back to the formatted view.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TextEditorScreen(document: widget.document),
+                        ),
+                      ),
+                      child: const Text('Edit as plain text'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Back to formatted view'),
+                    ),
+                  ],
                 ),
               ),
             )

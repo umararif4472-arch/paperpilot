@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 
 import 'core/theme/app_theme.dart';
 import 'services/incoming_files.dart';
@@ -17,6 +19,15 @@ class PaperPilotApp extends StatelessWidget {
       title: 'PaperPilot',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      // flutter_quill throws in build without its localization
+      // delegate (v1.8.0 grey-screen bug) — register it app-wide.
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('en')],
       navigatorKey: IncomingFiles.navigatorKey,
       home: const MainNavigation(),
     );
