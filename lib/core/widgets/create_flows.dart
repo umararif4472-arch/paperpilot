@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/models/document_model.dart';
 import '../../features/ocr/ocr_result_screen.dart';
 import '../../providers/app_provider.dart';
 import '../../services/ai_cam_service.dart';
+import '../../services/pdf_ops_service.dart';
 import 'subject_widgets.dart';
 
 void _snack(BuildContext context, String message) {
@@ -182,6 +184,68 @@ Future<void> extractTextFromImage(BuildContext context) async {
       ),
     ),
   );
+}
+
+/// Extract text from a library document — a picture, or every
+/// page of a PDF — on-device (ML Kit first, Tesseract fallback),
+/// then the result screen with Copy / Share / Save as .txt.
+Future<void> extractTextFromDocument(
+  BuildContext context,
+  DocumentModel document,
+) async {
+  if (!AiCamService.isSupported) {
+    _snack(context, 'Text recognition works on your phone.');
+    return;
+  }
+  _snack(context, 'Reading text…');
+  try {
+    final buffer = StringBuffer();
+    String? engine;
+    if (document.extension == 'pdf') {
+      final app = context.read<AppProvider>();
+      final dir = await app.paperPilotDirPath();
+      final pages = await PdfOpsService.renderPages(
+        inputPath: document.path,
+        outputDir: '$dir/ocr_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      for (var i = 0; i < pages.length; i++) {
+        final outcome = await AiCamService.extractTextDetailed(pages[i]);
+        engine ??= outcome.engine;
+        if (outcome.text.trim().isNotEmpty) {
+          if (pages.length > 1) buffer.writeln('— Page ${i + 1} —');
+          buffer.writeln(outcome.text.trim());
+          buffer.writeln();
+        }
+      }
+    } else {
+      final outcome = await AiCamService.extractTextDetailed(document.path);
+      engine = outcome.engine;
+      buffer.write(outcome.text.trim());
+    }
+    if (!context.mounted) return;
+    final text = buffer.toString().trim();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OcrResultScreen(
+          text: text,
+          error: text.isEmpty
+              ? 'No readable text found in this '
+                    '${document.extension == 'pdf' ? 'PDF' : 'picture'}. '
+                    'Try a clearer, well-lit image of printed text.'
+              : null,
+          engine: engine,
+        ),
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) {
+      _snack(
+        context,
+        humanError(e, fallback: 'Could not extract text from this file.'),
+      );
+    }
+  }
 }
 
 /// Built-in scanner flow (no Google Play services): edge-detection

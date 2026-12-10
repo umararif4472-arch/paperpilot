@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/animated_import_button.dart';
+import '../../core/widgets/create_flows.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
@@ -260,6 +261,8 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
         }
       } else if (action == 'convert') {
         await showConverterSheet(context, document);
+      } else if (action == 'extract') {
+        await extractTextFromDocument(context, document);
       } else if (action == 'external') {
         await _openExternally(context, document);
       } else if (action == 'favorite') {
@@ -271,6 +274,14 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
       }
     },
     itemBuilder: (_) => [
+      if (const {
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'pdf',
+      }.contains(document.extension))
+        const PopupMenuItem(value: 'extract', child: Text('Extract text')),
       const PopupMenuItem(value: 'convert', child: Text('Convert to…')),
       const PopupMenuItem(
         value: 'external',
