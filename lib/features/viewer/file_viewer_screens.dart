@@ -9,13 +9,16 @@ import '../../core/theme/app_theme.dart';
 import '../../data/models/document_model.dart';
 import '../../providers/app_provider.dart';
 import '../../services/ai_cam_service.dart';
+import '../../services/docx_rich.dart';
 import '../../services/file_readers.dart';
 import '../../services/pdf_ops_service.dart';
+import '../editor/docx_editor_screen.dart';
 import '../editor/image_edit_screen.dart';
 import '../editor/pdf_markup_screen.dart';
 import '../editor/text_editor_screen.dart';
 import '../editor/xlsx_edit_screen.dart';
 import '../ocr/ocr_result_screen.dart';
+import 'docx_rich_view.dart';
 
 /// Universal opener (Phase A): routes a library document to its
 /// in-app viewer. Everything here is view-only for now and says so
@@ -278,7 +281,8 @@ class ImageViewScreen extends StatelessWidget {
   }
 }
 
-/// Word .docx viewer: extracted readable text.
+/// Word .docx viewer: the document with its formatting — headings,
+/// styled runs, lists, real tables and pictures (v1.8.0).
 class DocxViewScreen extends StatelessWidget {
   final DocumentModel document;
   const DocxViewScreen({super.key, required this.document});
@@ -289,26 +293,16 @@ class DocxViewScreen extends StatelessWidget {
       title: document.name,
       typeLabel: 'Word',
       onEdit: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => TextEditorScreen(document: document)),
+        MaterialPageRoute(builder: (_) => DocxEditorScreen(document: document)),
       ),
-      child: FutureBuilder<String>(
-        future: File(document.path).readAsBytes().then((b) => docxToText(b)),
+      child: FutureBuilder<RichDoc>(
+        future: File(document.path).readAsBytes().then(parseDocxRich),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return _LoadingError(error: snapshot.error);
           }
           if (!snapshot.hasData) return const _LoadingError();
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
-            child: SelectableText(
-              snapshot.data!,
-              style: const TextStyle(
-                fontSize: 15.5,
-                height: 1.55,
-                color: AppTheme.obsidian,
-              ),
-            ),
-          );
+          return RichDocView(doc: snapshot.data!);
         },
       ),
     );

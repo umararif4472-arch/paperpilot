@@ -1,5 +1,3 @@
-import '../../core/human_error.dart';
-
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -9,10 +7,12 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
+import '../../core/human_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/document_model.dart';
 import '../../providers/app_provider.dart';
 import '../../services/pdf_ops_service.dart';
+import 'annotation_objects.dart';
 
 enum _Tool { draw, highlight, text, sign }
 
@@ -24,29 +24,19 @@ class _Stroke {
   _Stroke(this.points, this.color, this.width, this.highlight);
 }
 
-class _TextStamp {
-  final Offset at; // fraction
-  final String text;
-  _TextStamp(this.at, this.text);
-}
-
-class _SignStamp {
-  final Offset at; // fraction (top-left)
-  final Uint8List png;
-  _SignStamp(this.at, this.png);
-}
-
 class _PageMarks {
   final List<_Stroke> strokes = [];
-  final List<_TextStamp> texts = [];
-  final List<_SignStamp> signs = [];
+  final List<TextObject> texts = [];
+  final List<SignObject> signs = [];
   bool get isEmpty => strokes.isEmpty && texts.isEmpty && signs.isEmpty;
 }
 
 /// PDF markup: draw, highlight, add text (also how form fields are
 /// filled — text placed on the page), and sign with a drawn
-/// signature. Saved as a NEW annotated PDF. Honest note shown in
-/// the UI: the annotated copy is image-based.
+/// signature. Placed text and signatures are movable objects:
+/// tap to select, drag to move, double-tap text to edit it again,
+/// resize and delete from the selection bar (v1.8.0). Saved as a
+/// NEW annotated PDF; the copy is image-based and says so.
 class PdfMarkupScreen extends StatefulWidget {
   final DocumentModel document;
   const PdfMarkupScreen({super.key, required this.document});
@@ -65,6 +55,9 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
   _Tool _tool = _Tool.draw;
   _Stroke? _current;
   Uint8List? _signature;
+
+  /// The selected text/sign object on the current page, if any.
+  Object? _selected;
 
   @override
   void initState() {
@@ -165,6 +158,7 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
       setState(() {
         _signature = result;
         _tool = _Tool.sign;
+        _selected = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Now tap the page to place it.')),
@@ -172,45 +166,93 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
     }
   }
 
+  Future<String?> _askText(String title, String initial) {
+    final controller = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Text (fills form fields visually)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, controller.text.trim()),
+            child: Text(initial.isEmpty ? 'Place' : 'Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _placeAt(Offset fraction) async {
     if (_tool == _Tool.text) {
-      final controller = TextEditingController();
-      final text = await showDialog<String>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: const Text('Add text'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Text (fills form fields visually)',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(d, controller.text.trim()),
-              child: const Text('Place'),
-            ),
-          ],
-        ),
-      );
+      final text = await _askText('Add text', '');
       if (text != null && text.isNotEmpty && mounted) {
-        setState(() => _currentMarks.texts.add(_TextStamp(fraction, text)));
+        final object = TextObject(fraction, text);
+        setState(() {
+          _currentMarks.texts.add(object);
+          _selected = object;
+        });
       }
     } else if (_tool == _Tool.sign && _signature != null) {
-      setState(
-        () => _currentMarks.signs.add(_SignStamp(fraction, _signature!)),
-      );
+      final object = SignObject(fraction, _signature!);
+      setState(() {
+        _currentMarks.signs.add(object);
+        _selected = object;
+      });
+    } else {
+      setState(() => _selected = null);
     }
+  }
+
+  Future<void> _editSelectedText() async {
+    final selected = _selected;
+    if (selected is! TextObject) return;
+    final text = await _askText('Edit text', selected.text);
+    if (text != null && text.isNotEmpty && mounted) {
+      setState(() => selected.text = text);
+    }
+  }
+
+  void _deleteSelected() {
+    final selected = _selected;
+    setState(() {
+      if (selected is TextObject) _currentMarks.texts.remove(selected);
+      if (selected is SignObject) _currentMarks.signs.remove(selected);
+      _selected = null;
+    });
+  }
+
+  void _undo() {
+    setState(() {
+      final m = _currentMarks;
+      Object? removed;
+      if (m.signs.isNotEmpty) {
+        removed = m.signs.removeLast();
+      } else if (m.texts.isNotEmpty) {
+        removed = m.texts.removeLast();
+      } else if (m.strokes.isNotEmpty) {
+        m.strokes.removeLast();
+      }
+      if (identical(removed, _selected)) _selected = null;
+    });
   }
 
   Future<void> _save() async {
     final app = context.read<AppProvider>();
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _selected = null;
+    });
     try {
       final out = pw.Document();
       for (var i = 0; i < _pages.length; i++) {
@@ -255,6 +297,8 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
     }
   }
 
+  /// Bake one page at full resolution. Objects render at their
+  /// final fraction positions — exactly as shown on screen.
   Future<Uint8List> _bakePage(int index) async {
     final bytes = await File(_pages[index]).readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes);
@@ -281,24 +325,24 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
         );
       }
     }
-    for (final stamp in marks.texts) {
+    for (final object in marks.texts) {
       final painter = TextPainter(
         text: TextSpan(
-          text: stamp.text,
+          text: object.text,
           style: TextStyle(
             color: AppTheme.obsidian,
-            fontSize: image.width * 0.028,
+            fontSize: image.width * 0.028 * object.sizeScale,
             fontWeight: FontWeight.w600,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      painter.paint(canvas, toPx(stamp.at));
+      painter.paint(canvas, toPx(object.at));
     }
-    for (final sign in marks.signs) {
-      final sigCodec = await ui.instantiateImageCodec(sign.png);
+    for (final object in marks.signs) {
+      final sigCodec = await ui.instantiateImageCodec(object.png);
       final sigFrame = await sigCodec.getNextFrame();
-      final width = image.width * 0.35;
+      final width = image.width * object.widthFraction;
       final height = width * sigFrame.image.height / sigFrame.image.width;
       canvas.drawImageRect(
         sigFrame.image,
@@ -308,7 +352,7 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
           sigFrame.image.width.toDouble(),
           sigFrame.image.height.toDouble(),
         ),
-        Rect.fromLTWH(toPx(sign.at).dx, toPx(sign.at).dy, width, height),
+        Rect.fromLTWH(toPx(object.at).dx, toPx(object.at).dy, width, height),
         Paint(),
       );
     }
@@ -374,8 +418,8 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                   ),
                   child: const Text(
                     'Markup is baked into a new image-based PDF copy — '
-                    'your original stays untouched. Add Text is also how '
-                    'form fields are filled.',
+                    'your original stays untouched. Tap placed text or '
+                    'a signature to move, edit or resize it.',
                     style: TextStyle(
                       color: AppTheme.champagne,
                       fontSize: 11.5,
@@ -390,7 +434,10 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                     children: [
                       IconButton(
                         onPressed: _page > 0
-                            ? () => setState(() => _page--)
+                            ? () => setState(() {
+                                _page--;
+                                _selected = null;
+                              })
                             : null,
                         icon: const Icon(Icons.chevron_left_rounded),
                       ),
@@ -400,7 +447,10 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                       ),
                       IconButton(
                         onPressed: _page < _pages.length - 1
-                            ? () => setState(() => _page++)
+                            ? () => setState(() {
+                                _page++;
+                                _selected = null;
+                              })
                             : null,
                         icon: const Icon(Icons.chevron_right_rounded),
                       ),
@@ -408,6 +458,7 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                   ),
                 ),
                 Expanded(child: _pageCanvas()),
+                if (_selected != null) _selectionBar(),
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
@@ -446,16 +497,7 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                             color: AppTheme.goldDark,
                           ),
                           label: const Text('Undo'),
-                          onPressed: () => setState(() {
-                            final m = _currentMarks;
-                            if (m.signs.isNotEmpty) {
-                              m.signs.removeLast();
-                            } else if (m.texts.isNotEmpty) {
-                              m.texts.removeLast();
-                            } else if (m.strokes.isNotEmpty) {
-                              m.strokes.removeLast();
-                            }
-                          }),
+                          onPressed: _undo,
                         ),
                       ],
                     ),
@@ -463,6 +505,80 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _selectionBar() {
+    final selected = _selected;
+    return Container(
+      color: AppTheme.champagne.withValues(alpha: 0.45),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (selected is TextObject) ...[
+            IconButton(
+              tooltip: 'Edit text',
+              onPressed: _editSelectedText,
+              icon: const Icon(Icons.edit_outlined, size: 20),
+            ),
+            IconButton(
+              tooltip: 'Smaller text',
+              onPressed: () => setState(
+                () => selected.sizeScale = clampedTextScale(
+                  selected.sizeScale - 0.15,
+                ),
+              ),
+              icon: const Text(
+                'A-',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Bigger text',
+              onPressed: () => setState(
+                () => selected.sizeScale = clampedTextScale(
+                  selected.sizeScale + 0.15,
+                ),
+              ),
+              icon: const Text(
+                'A+',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+            ),
+          ],
+          if (selected is SignObject) ...[
+            IconButton(
+              tooltip: 'Smaller signature',
+              onPressed: () => setState(
+                () => selected.widthFraction = clampedSignWidth(
+                  selected.widthFraction - 0.05,
+                ),
+              ),
+              icon: const Icon(Icons.zoom_out_outlined, size: 20),
+            ),
+            IconButton(
+              tooltip: 'Bigger signature',
+              onPressed: () => setState(
+                () => selected.widthFraction = clampedSignWidth(
+                  selected.widthFraction + 0.05,
+                ),
+              ),
+              icon: const Icon(Icons.zoom_in_outlined, size: 20),
+            ),
+          ],
+          IconButton(
+            tooltip: 'Delete',
+            onPressed: _deleteSelected,
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Done',
+            onPressed: () => setState(() => _selected = null),
+            icon: const Icon(Icons.check_rounded, size: 20),
+          ),
+        ],
+      ),
     );
   }
 
@@ -486,78 +602,178 @@ class _PdfMarkupScreenState extends State<PdfMarkupScreen> {
         return Center(
           child: AspectRatio(
             aspectRatio: 0.707,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Image.file(
-                    File(_pages[_page]),
-                    fit: BoxFit.fill,
-                    key: ValueKey(_pages[_page]),
-                  ),
-                ),
-                Positioned.fill(
-                  child: GestureDetector(
-                    onTapUp: (d) {
-                      final size = context.size!;
-                      _placeAt(
-                        Offset(
-                          d.localPosition.dx / size.width,
-                          d.localPosition.dy / size.height,
-                        ),
-                      );
-                    },
-                    onPanStart: (d) {
-                      if (_tool != _Tool.draw && _tool != _Tool.highlight) {
-                        return;
-                      }
-                      final size = context.size!;
-                      Offset f(Offset o) =>
-                          Offset(o.dx / size.width, o.dy / size.height);
-                      _current = _Stroke(
-                        [f(d.localPosition)],
-                        _tool == _Tool.highlight
-                            ? const Color(0xFFFFD54F)
-                            : AppTheme.gold,
-                        4,
-                        _tool == _Tool.highlight,
-                      );
-                      setState(() => _currentMarks.strokes.add(_current!));
-                    },
-                    onPanUpdate: (d) {
-                      if (_current == null) return;
-                      final size = context.size!;
-                      _current!.points.add(
-                        Offset(
-                          d.localPosition.dx / size.width,
-                          d.localPosition.dy / size.height,
-                        ),
-                      );
-                      setState(() {});
-                    },
-                    onPanEnd: (_) => _current = null,
-                    child: CustomPaint(
-                      painter: _MarksPainter(_currentMarks),
-                      child: const SizedBox.expand(),
+            child: LayoutBuilder(
+              builder: (context, pageConstraints) {
+                final size = Size(
+                  pageConstraints.maxWidth,
+                  pageConstraints.maxHeight,
+                );
+                Offset fractionOf(Offset local) =>
+                    Offset(local.dx / size.width, local.dy / size.height);
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Image.file(
+                        File(_pages[_page]),
+                        fit: BoxFit.fill,
+                        key: ValueKey(_pages[_page]),
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => _placeAt(fractionOf(d.localPosition)),
+                        onPanStart: (d) {
+                          if (_tool != _Tool.draw && _tool != _Tool.highlight) {
+                            return;
+                          }
+                          _current = _Stroke(
+                            [fractionOf(d.localPosition)],
+                            _tool == _Tool.highlight
+                                ? const Color(0xFFFFD54F)
+                                : AppTheme.gold,
+                            4,
+                            _tool == _Tool.highlight,
+                          );
+                          setState(() => _currentMarks.strokes.add(_current!));
+                        },
+                        onPanUpdate: (d) {
+                          if (_current == null) return;
+                          _current!.points.add(fractionOf(d.localPosition));
+                          setState(() {});
+                        },
+                        onPanEnd: (_) => _current = null,
+                        child: CustomPaint(
+                          painter: _StrokesPainter(_currentMarks.strokes),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                    for (final object in _currentMarks.texts)
+                      _textObjectWidget(object, size),
+                    for (final object in _currentMarks.signs)
+                      _signObjectWidget(object, size),
+                  ],
+                );
+              },
             ),
           ),
         );
       },
     );
   }
+
+  Widget _textObjectWidget(TextObject object, Size pageSize) {
+    final selected = identical(object, _selected);
+    return Positioned(
+      left: object.at.dx * pageSize.width,
+      top: object.at.dy * pageSize.height,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _selected = object),
+        onDoubleTap: () {
+          setState(() => _selected = object);
+          _editSelectedText();
+        },
+        onPanStart: (_) => setState(() => _selected = object),
+        onPanUpdate: (d) => setState(
+          () => object.at = movedFraction(
+            object.at,
+            Offset(d.delta.dx / pageSize.width, d.delta.dy / pageSize.height),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          decoration: selected
+              ? BoxDecoration(
+                  border: Border.all(color: AppTheme.goldDark, width: 1.6),
+                  borderRadius: BorderRadius.circular(4),
+                  color: AppTheme.gold.withValues(alpha: 0.12),
+                )
+              : null,
+          child: Text(
+            object.text,
+            style: TextStyle(
+              color: AppTheme.obsidian,
+              fontSize: 15 * object.sizeScale,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _signObjectWidget(SignObject object, Size pageSize) {
+    final selected = identical(object, _selected);
+    final width = object.widthFraction * pageSize.width;
+    return Positioned(
+      left: object.at.dx * pageSize.width,
+      top: object.at.dy * pageSize.height,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _selected = object),
+        onPanStart: (_) => setState(() => _selected = object),
+        onPanUpdate: (d) => setState(
+          () => object.at = movedFraction(
+            object.at,
+            Offset(d.delta.dx / pageSize.width, d.delta.dy / pageSize.height),
+          ),
+        ),
+        child: Container(
+          decoration: selected
+              ? BoxDecoration(
+                  border: Border.all(color: AppTheme.goldDark, width: 1.6),
+                  borderRadius: BorderRadius.circular(4),
+                  color: AppTheme.gold.withValues(alpha: 0.08),
+                )
+              : null,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Image.memory(object.png, width: width, fit: BoxFit.contain),
+              if (selected)
+                Positioned(
+                  right: -10,
+                  bottom: -10,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (d) => setState(
+                      () => object.widthFraction = clampedSignWidth(
+                        object.widthFraction + d.delta.dx / pageSize.width,
+                      ),
+                    ),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.goldDark,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.open_in_full_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _MarksPainter extends CustomPainter {
-  final _PageMarks marks;
-  _MarksPainter(this.marks);
+class _StrokesPainter extends CustomPainter {
+  final List<_Stroke> strokes;
+  _StrokesPainter(this.strokes);
 
   @override
   void paint(Canvas canvas, Size size) {
     Offset toPx(Offset f) => Offset(f.dx * size.width, f.dy * size.height);
-    for (final stroke in marks.strokes) {
+    for (final stroke in strokes) {
       final paint = Paint()
         ..color = stroke.color.withValues(alpha: stroke.highlight ? 0.35 : 1)
         ..strokeWidth = stroke.width * (stroke.highlight ? 4 : 1)
@@ -571,29 +787,10 @@ class _MarksPainter extends CustomPainter {
         );
       }
     }
-    for (final stamp in marks.texts) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: stamp.text,
-          style: const TextStyle(
-            color: AppTheme.obsidian,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      painter.paint(canvas, toPx(stamp.at));
-    }
-    // Signature placement is shown as a gold marker until saved.
-    for (final sign in marks.signs) {
-      final paint = Paint()..color = AppTheme.goldDark;
-      canvas.drawCircle(toPx(sign.at), 5, paint);
-    }
   }
 
   @override
-  bool shouldRepaint(covariant _MarksPainter old) => true;
+  bool shouldRepaint(covariant _StrokesPainter old) => true;
 }
 
 class _SignaturePainter extends CustomPainter {
