@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/human_error.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../providers/app_provider.dart';
@@ -142,6 +147,64 @@ class OcrResultScreen extends StatelessWidget {
                     },
                     icon: const Icon(Icons.note_add_outlined, size: 18),
                     label: const Text('Save as note'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await SharePlus.instance.share(ShareParams(text: text));
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                humanError(
+                                  e,
+                                  fallback: 'Sharing is not available.',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('Share'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final app = context.read<AppProvider>();
+                      try {
+                        final path = await app.newOutputPath(
+                          'Extracted text.txt',
+                        );
+                        await File(path).writeAsString(text);
+                        await app.registerExistingFile(path);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Saved as .txt — find it in your Library.',
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                humanError(
+                                  e,
+                                  fallback: 'Could not save the text file.',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.text_snippet_outlined, size: 18),
+                    label: const Text('Save as .txt'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.push(

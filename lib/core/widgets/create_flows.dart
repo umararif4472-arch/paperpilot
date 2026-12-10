@@ -175,7 +175,11 @@ Future<void> extractTextFromImage(BuildContext context) async {
   await Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) => OcrResultScreen(text: outcome.text, error: outcome.error),
+      builder: (_) => OcrResultScreen(
+        text: outcome.text,
+        error: outcome.error,
+        engine: outcome.engine,
+      ),
     ),
   );
 }

@@ -166,6 +166,52 @@ class _PdfViewScreenState extends State<PdfViewScreen> {
   List<String> _pages = [];
   Object? _error;
   bool _loading = true;
+  bool _extracting = false;
+
+  /// Fetch text from the PDF: OCR every rendered page on-device
+  /// and combine, with the engine honestly labelled.
+  Future<void> _extractText() async {
+    if (_extracting || _pages.isEmpty) return;
+    setState(() => _extracting = true);
+    try {
+      final buffer = StringBuffer();
+      String? engine;
+      for (var i = 0; i < _pages.length; i++) {
+        final outcome = await AiCamService.extractTextDetailed(_pages[i]);
+        engine ??= outcome.engine;
+        if (outcome.text.trim().isNotEmpty) {
+          if (_pages.length > 1) buffer.writeln('— Page ${i + 1} —');
+          buffer.writeln(outcome.text.trim());
+          buffer.writeln();
+        }
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OcrResultScreen(
+            text: buffer.toString().trim(),
+            error: buffer.isEmpty
+                ? 'No readable text was found in this PDF. It may be '
+                      'a scanned image with faint print.'
+                : null,
+            engine: engine,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              humanError(e, fallback: 'Could not extract text from this PDF.'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _extracting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -215,14 +261,33 @@ class _PdfViewScreenState extends State<PdfViewScreen> {
       ),
       child: _loading || _error != null
           ? _LoadingError(error: _error)
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: _pages.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 14),
-              itemBuilder: (context, i) => ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.file(File(_pages[i])),
-              ),
+          : Stack(
+              children: [
+                ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+                  itemCount: _pages.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 14),
+                  itemBuilder: (context, i) => ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(File(_pages[i])),
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: FilledButton.icon(
+                    onPressed: _extracting ? null : _extractText,
+                    icon: _extracting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.text_fields_rounded, size: 18),
+                    label: Text(_extracting ? 'Reading…' : 'Extract text'),
+                  ),
+                ),
+              ],
             ),
     );
   }

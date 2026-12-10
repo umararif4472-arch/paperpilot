@@ -295,6 +295,19 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.text_fields_rounded,
+                    title: 'Extract text',
+                    subtitle: 'From a photo or picture',
+                    onTap: () => extractTextFromImage(context),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 30),
 
             // Subjects
