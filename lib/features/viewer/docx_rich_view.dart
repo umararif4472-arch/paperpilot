@@ -42,24 +42,50 @@ class RichDocView extends StatelessWidget {
   }
 }
 
-TextStyle runStyle(DocRun run, DocStyle style) {
-  final base = switch (style) {
+/// Document-point text style: real Word sizes (11pt body), not
+/// reading-view sizes. The page view scales points to the screen.
+TextStyle runStyle(DocRun run, DocParagraph para) {
+  final base = switch (para.style) {
     DocStyle.title => 28.0,
-    DocStyle.heading1 => 22.0,
-    DocStyle.heading2 => 19.0,
-    DocStyle.heading3 => 16.5,
-    DocStyle.normal => 15.5,
+    DocStyle.subtitle => 14.0,
+    DocStyle.heading1 => 16.0,
+    DocStyle.heading2 => 13.0,
+    DocStyle.heading3 => 12.0,
+    DocStyle.normal => 11.0,
   };
-  final isHeading = style != DocStyle.normal;
+  final isHeading =
+      para.style != DocStyle.normal && para.style != DocStyle.subtitle;
   return TextStyle(
-    fontSize: run.sizePt != null && !isHeading ? run.sizePt! : base,
-    height: 1.5,
+    fontSize: run.sizePt ?? base,
+    height: para.lineSpacing,
     fontWeight: (run.bold || isHeading) ? FontWeight.w700 : FontWeight.w400,
     fontStyle: run.italic ? FontStyle.italic : FontStyle.normal,
     decoration: run.underline ? TextDecoration.underline : null,
     color: run.colorArgb != null ? Color(run.colorArgb!) : AppTheme.obsidian,
   );
 }
+
+/// The styled span for a paragraph — shared by measurement
+/// (pagination) and rendering so they can never disagree.
+TextSpan paragraphSpan(DocParagraph para, {bool firstFragment = true}) {
+  return TextSpan(
+    children: [
+      if (firstFragment && para.firstLineIndentPt > 0 && para.list == null)
+        WidgetSpan(child: SizedBox(width: para.firstLineIndentPt, height: 1)),
+      for (final run in para.runs)
+        TextSpan(text: run.text, style: runStyle(run, para)),
+      if (para.runs.isEmpty)
+        TextSpan(text: '', style: runStyle(DocRun(''), para)),
+    ],
+  );
+}
+
+TextAlign docTextAlign(DocAlign align) => switch (align) {
+  DocAlign.center => TextAlign.center,
+  DocAlign.right => TextAlign.right,
+  DocAlign.justify => TextAlign.justify,
+  DocAlign.left => TextAlign.left,
+};
 
 class DocParagraphView extends StatelessWidget {
   final DocParagraph paragraph;
@@ -73,44 +99,34 @@ class DocParagraphView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = paragraph;
-    final align = switch (p.align) {
-      DocAlign.center => TextAlign.center,
-      DocAlign.right => TextAlign.right,
-      DocAlign.justify => TextAlign.justify,
-      DocAlign.left => TextAlign.left,
-    };
     final text = RichText(
-      textAlign: align,
-      text: TextSpan(
-        children: [
-          for (final run in p.runs)
-            TextSpan(text: run.text, style: runStyle(run, p.style)),
-          if (p.runs.isEmpty)
-            TextSpan(text: '', style: runStyle(DocRun(''), p.style)),
-        ],
-      ),
+      textAlign: docTextAlign(p.align),
+      text: paragraphSpan(p),
     );
-    final topGap = switch (p.style) {
-      DocStyle.title => 8.0,
-      DocStyle.heading1 => 20.0,
-      DocStyle.heading2 => 16.0,
-      DocStyle.heading3 => 12.0,
-      DocStyle.normal => 4.0,
-    };
+    final topGap = p.spaceBeforePt > 0
+        ? p.spaceBeforePt
+        : switch (p.style) {
+            DocStyle.title => 8.0,
+            DocStyle.subtitle => 4.0,
+            DocStyle.heading1 => 14.0,
+            DocStyle.heading2 => 12.0,
+            DocStyle.heading3 => 10.0,
+            DocStyle.normal => 2.0,
+          };
     if (p.list != null) {
       final marker = p.list == DocList.bullet ? '•' : '$orderedIndex.';
       return Padding(
-        padding: EdgeInsets.only(top: topGap, left: 16.0 + p.listLevel * 22),
+        padding: EdgeInsets.only(top: topGap, left: 18.0 + p.listLevel * 18),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 26,
+              width: 22,
               child: Text(
                 marker,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  height: 1.5,
+                style: TextStyle(
+                  fontSize: p.runs.firstOrNull?.sizePt ?? 11,
+                  height: p.lineSpacing,
                   color: AppTheme.obsidian,
                 ),
               ),

@@ -14,7 +14,7 @@ import 'package:xml/xml.dart';
 /// Close to Word, not pixel-identical — and nothing is silently
 /// dropped: tables and images round-trip even though table cells
 /// are not editable yet (labelled honestly in the editor).
-enum DocStyle { normal, title, heading1, heading2, heading3 }
+enum DocStyle { normal, title, subtitle, heading1, heading2, heading3 }
 
 enum DocAlign { left, center, right, justify }
 
@@ -47,12 +47,29 @@ class DocParagraph extends DocBlock {
   DocList? list;
   int listLevel;
 
+  /// Paragraph spacing in points (from w:spacing / style defaults).
+  double spaceBeforePt;
+  double spaceAfterPt;
+
+  /// Line spacing multiple (1.0 = single). Word's default documents
+  /// usually carry 1.08–1.15 via styles/docDefaults.
+  double lineSpacing;
+
+  /// Left indent and first-line indent in points (w:ind).
+  double indentLeftPt;
+  double firstLineIndentPt;
+
   DocParagraph({
     List<DocRun>? runs,
     this.style = DocStyle.normal,
     this.align = DocAlign.left,
     this.list,
     this.listLevel = 0,
+    this.spaceBeforePt = 0,
+    this.spaceAfterPt = 0,
+    this.lineSpacing = 1.15,
+    this.indentLeftPt = 0,
+    this.firstLineIndentPt = 0,
   }) : runs = runs ?? [];
 
   String get text => runs.map((r) => r.text).join();
@@ -67,12 +84,52 @@ class DocTable extends DocBlock {
 class DocImage extends DocBlock {
   Uint8List bytes;
   String ext;
-  DocImage(this.bytes, this.ext);
+
+  /// Display size in points from wp:extent, when the document
+  /// carries one (figures are sized by the author, not the pixels).
+  double? widthPt;
+  double? heightPt;
+
+  /// Alignment of the paragraph holding the picture (figures are
+  /// usually centered, with the caption following).
+  DocAlign align;
+  DocImage(
+    this.bytes,
+    this.ext, {
+    this.widthPt,
+    this.heightPt,
+    this.align = DocAlign.left,
+  });
+}
+
+/// Page setup from w:sectPr — the real page the document was
+/// written for. Defaults: A4 with 1-inch margins.
+class DocSection {
+  double pageWidthPt;
+  double pageHeightPt;
+  double marginTopPt;
+  double marginRightPt;
+  double marginBottomPt;
+  double marginLeftPt;
+
+  DocSection({
+    this.pageWidthPt = 595.3,
+    this.pageHeightPt = 841.9,
+    this.marginTopPt = 72,
+    this.marginRightPt = 72,
+    this.marginBottomPt = 72,
+    this.marginLeftPt = 72,
+  });
+
+  double get contentWidthPt => pageWidthPt - marginLeftPt - marginRightPt;
+  double get contentHeightPt => pageHeightPt - marginTopPt - marginBottomPt;
 }
 
 class RichDoc {
   List<DocBlock> blocks;
-  RichDoc(this.blocks);
+  DocSection section;
+  RichDoc(this.blocks, {DocSection? section})
+    : section = section ?? DocSection();
 }
 
 // ---------------------------------------------------------------- parse
@@ -105,18 +162,55 @@ RichDoc parseDocxRich(Uint8List bytes) {
     }
   }
 
-  // Style id → style name (e.g. "Heading1" or a custom id)
-  final styleNames = <String, String>{};
+  // Style id → name + paragraph/run defaults. Alignment, spacing
+  // and sizes often live ONLY in the style (e.g. a centered Title),
+  // so the page view needs them, not just direct formatting.
+  final styles = <String, _StyleDefaults>{};
+  double? docDefaultSizePt;
   final stylesFile = archive.findFile('word/styles.xml');
   if (stylesFile != null) {
     final stylesXml = XmlDocument.parse(utf8.decode(stylesFile.content));
+    final defaults = stylesXml.findAllElements('w:docDefaults').firstOrNull;
+    final defaultSz = defaults
+        ?.findAllElements('w:sz')
+        .firstOrNull
+        ?.getAttribute('w:val');
+    if (defaultSz != null) {
+      docDefaultSizePt = (double.tryParse(defaultSz) ?? 0) / 2;
+    }
     for (final style in stylesXml.findAllElements('w:style')) {
       final id = style.getAttribute('w:styleId');
-      final name = style
-          .findElements('w:name')
+      if (id == null) continue;
+      final def = _StyleDefaults();
+      def.name =
+          style.findElements('w:name').firstOrNull?.getAttribute('w:val') ?? id;
+      def.basedOn = style
+          .findElements('w:basedOn')
           .firstOrNull
           ?.getAttribute('w:val');
-      if (id != null && name != null) styleNames[id] = name;
+      final pPr = style.findElements('w:pPr').firstOrNull;
+      if (pPr != null) _readParaProps(pPr, def);
+      final rPr = style.findElements('w:rPr').firstOrNull;
+      if (rPr != null) {
+        final sz = rPr.findElements('w:sz').firstOrNull?.getAttribute('w:val');
+        if (sz != null) def.sizePt = (double.tryParse(sz) ?? 0) / 2;
+        if (rPr.findElements('w:b').isNotEmpty) def.bold = true;
+        if (rPr.findElements('w:i').isNotEmpty) def.italic = true;
+      }
+      styles[id] = def;
+    }
+    // Resolve basedOn chains (one pass is enough for real files:
+    // Title/Heading styles base on Normal).
+    for (final def in styles.values) {
+      final base = def.basedOn == null ? null : styles[def.basedOn];
+      if (base == null) continue;
+      def.align ??= base.align;
+      def.spaceBeforePt ??= base.spaceBeforePt;
+      def.spaceAfterPt ??= base.spaceAfterPt;
+      def.lineSpacing ??= base.lineSpacing;
+      def.sizePt ??= base.sizePt;
+      def.bold ??= base.bold;
+      def.italic ??= base.italic;
     }
   }
 
@@ -153,6 +247,7 @@ RichDoc parseDocxRich(Uint8List bytes) {
   if (body == null) throw Exception('This Word file could not be read.');
 
   final blocks = <DocBlock>[];
+  var section = DocSection();
   for (final child in body.childElements) {
     switch (child.name.local) {
       case 'p':
@@ -160,16 +255,106 @@ RichDoc parseDocxRich(Uint8List bytes) {
         if (image != null) {
           blocks.add(image);
           // Text sharing the paragraph with an image still shows.
-          final para = _parseParagraph(child, styleNames, listKinds);
+          final para = _parseParagraph(
+            child,
+            styles,
+            listKinds,
+            docDefaultSizePt,
+          );
           if (para.text.trim().isNotEmpty) blocks.add(para);
         } else {
-          blocks.add(_parseParagraph(child, styleNames, listKinds));
+          blocks.add(
+            _parseParagraph(child, styles, listKinds, docDefaultSizePt),
+          );
         }
       case 'tbl':
-        blocks.add(_parseTable(child, styleNames, listKinds));
+        blocks.add(_parseTable(child, styles, listKinds, docDefaultSizePt));
+      case 'sectPr':
+        section = _parseSection(child);
     }
   }
-  return RichDoc(blocks);
+  return RichDoc(blocks, section: section);
+}
+
+class _StyleDefaults {
+  String name = '';
+  String? basedOn;
+  DocAlign? align;
+  double? spaceBeforePt;
+  double? spaceAfterPt;
+  double? lineSpacing;
+  double? indentLeftPt;
+  double? firstLineIndentPt;
+  double? sizePt;
+  bool? bold;
+  bool? italic;
+}
+
+DocAlign? _alignOf(String? jc) => switch (jc) {
+  'center' => DocAlign.center,
+  'right' || 'end' => DocAlign.right,
+  'both' || 'justify' => DocAlign.justify,
+  'left' || 'start' => DocAlign.left,
+  _ => null,
+};
+
+/// Read w:jc / w:spacing / w:ind from a pPr into [def].
+void _readParaProps(XmlElement pPr, _StyleDefaults def) {
+  def.align =
+      _alignOf(pPr.findElements('w:jc').firstOrNull?.getAttribute('w:val')) ??
+      def.align;
+  final spacing = pPr.findElements('w:spacing').firstOrNull;
+  if (spacing != null) {
+    double? twips(String name) {
+      final v = spacing.getAttribute(name);
+      return v == null ? null : (double.tryParse(v) ?? 0) / 20;
+    }
+
+    def.spaceBeforePt = twips('w:before') ?? def.spaceBeforePt;
+    def.spaceAfterPt = twips('w:after') ?? def.spaceAfterPt;
+    final line = spacing.getAttribute('w:line');
+    final rule = spacing.getAttribute('w:lineRule');
+    if (line != null && (rule == null || rule == 'auto')) {
+      def.lineSpacing = (double.tryParse(line) ?? 240) / 240;
+    }
+  }
+  final ind = pPr.findElements('w:ind').firstOrNull;
+  if (ind != null) {
+    double? twips(String name) {
+      final v = ind.getAttribute(name);
+      return v == null ? null : (double.tryParse(v) ?? 0) / 20;
+    }
+
+    def.indentLeftPt = twips('w:left') ?? def.indentLeftPt;
+    final first = twips('w:firstLine');
+    final hanging = twips('w:hanging');
+    if (first != null) def.firstLineIndentPt = first;
+    if (hanging != null) def.firstLineIndentPt = -hanging;
+  }
+}
+
+DocSection _parseSection(XmlElement sectPr) {
+  final section = DocSection();
+  double? twips(XmlElement? el, String name) {
+    final v = el?.getAttribute(name);
+    return v == null ? null : (double.tryParse(v) ?? 0) / 20;
+  }
+
+  final pgSz = sectPr.findElements('w:pgSz').firstOrNull;
+  section.pageWidthPt = twips(pgSz, 'w:w') ?? section.pageWidthPt;
+  section.pageHeightPt = twips(pgSz, 'w:h') ?? section.pageHeightPt;
+  if (pgSz?.getAttribute('w:orient') == 'landscape' &&
+      section.pageWidthPt < section.pageHeightPt) {
+    final tmp = section.pageWidthPt;
+    section.pageWidthPt = section.pageHeightPt;
+    section.pageHeightPt = tmp;
+  }
+  final pgMar = sectPr.findElements('w:pgMar').firstOrNull;
+  section.marginTopPt = twips(pgMar, 'w:top') ?? section.marginTopPt;
+  section.marginRightPt = twips(pgMar, 'w:right') ?? section.marginRightPt;
+  section.marginBottomPt = twips(pgMar, 'w:bottom') ?? section.marginBottomPt;
+  section.marginLeftPt = twips(pgMar, 'w:left') ?? section.marginLeftPt;
+  return section;
 }
 
 DocImage? _paragraphImage(
@@ -183,7 +368,27 @@ DocImage? _paragraphImage(
     final file = path == null ? null : archive.findFile(path);
     if (file != null) {
       final ext = path!.split('.').last.toLowerCase();
-      return DocImage(Uint8List.fromList(file.content), ext);
+      double? widthPt;
+      double? heightPt;
+      final extent = p.findAllElements('wp:extent').firstOrNull;
+      final cx = extent?.getAttribute('cx');
+      final cy = extent?.getAttribute('cy');
+      // EMU → points: 12700 EMU per point.
+      if (cx != null) widthPt = (double.tryParse(cx) ?? 0) / 12700;
+      if (cy != null) heightPt = (double.tryParse(cy) ?? 0) / 12700;
+      final jc = p
+          .findElements('w:pPr')
+          .firstOrNull
+          ?.findElements('w:jc')
+          .firstOrNull
+          ?.getAttribute('w:val');
+      return DocImage(
+        Uint8List.fromList(file.content),
+        ext,
+        widthPt: widthPt,
+        heightPt: heightPt,
+        align: _alignOf(jc) ?? DocAlign.left,
+      );
     }
   }
   return null;
@@ -191,8 +396,9 @@ DocImage? _paragraphImage(
 
 DocTable _parseTable(
   XmlElement tbl,
-  Map<String, String> styleNames,
+  Map<String, _StyleDefaults> styles,
   Map<String, DocList> listKinds,
+  double? docDefaultSizePt,
 ) {
   final rows = <List<List<DocParagraph>>>[];
   for (final tr in tbl.findElements('w:tr')) {
@@ -200,7 +406,7 @@ DocTable _parseTable(
     for (final tc in tr.findElements('w:tc')) {
       final paras = [
         for (final p in tc.findElements('w:p'))
-          _parseParagraph(p, styleNames, listKinds),
+          _parseParagraph(p, styles, listKinds, docDefaultSizePt),
       ];
       cells.add(paras.isEmpty ? [DocParagraph()] : paras);
     }
@@ -211,33 +417,45 @@ DocTable _parseTable(
 
 DocParagraph _parseParagraph(
   XmlElement p,
-  Map<String, String> styleNames,
+  Map<String, _StyleDefaults> styles,
   Map<String, DocList> listKinds,
+  double? docDefaultSizePt,
 ) {
   final para = DocParagraph();
   final pPr = p.findElements('w:pPr').firstOrNull;
+  _StyleDefaults? styleDef;
   if (pPr != null) {
     final styleId = pPr
         .findElements('w:pStyle')
         .firstOrNull
         ?.getAttribute('w:val');
     if (styleId != null) {
-      final name = (styleNames[styleId] ?? styleId).toLowerCase();
+      styleDef = styles[styleId];
+      final name = (styleDef?.name ?? styleId).toLowerCase();
       para.style = switch (name) {
         'title' => DocStyle.title,
+        'subtitle' => DocStyle.subtitle,
         'heading 1' || 'heading1' => DocStyle.heading1,
         'heading 2' || 'heading2' => DocStyle.heading2,
         'heading 3' || 'heading3' => DocStyle.heading3,
         _ => DocStyle.normal,
       };
     }
-    final jc = pPr.findElements('w:jc').firstOrNull?.getAttribute('w:val');
-    para.align = switch (jc) {
-      'center' => DocAlign.center,
-      'right' || 'end' => DocAlign.right,
-      'both' || 'justify' => DocAlign.justify,
-      _ => DocAlign.left,
-    };
+    // Style defaults first, direct formatting overrides.
+    final merged = _StyleDefaults()
+      ..align = styleDef?.align
+      ..spaceBeforePt = styleDef?.spaceBeforePt
+      ..spaceAfterPt = styleDef?.spaceAfterPt
+      ..lineSpacing = styleDef?.lineSpacing
+      ..indentLeftPt = styleDef?.indentLeftPt
+      ..firstLineIndentPt = styleDef?.firstLineIndentPt;
+    _readParaProps(pPr, merged);
+    para.align = merged.align ?? DocAlign.left;
+    para.spaceBeforePt = merged.spaceBeforePt ?? 0;
+    para.spaceAfterPt = merged.spaceAfterPt ?? 0;
+    para.lineSpacing = merged.lineSpacing ?? 1.15;
+    para.indentLeftPt = merged.indentLeftPt ?? 0;
+    para.firstLineIndentPt = merged.firstLineIndentPt ?? 0;
     final numPr = pPr.findElements('w:numPr').firstOrNull;
     if (numPr != null) {
       final numId = numPr
@@ -292,6 +510,12 @@ DocParagraph _parseParagraph(
     }
     run.text = buffer.toString();
     if (run.text.isNotEmpty) para.runs.add(run);
+  }
+  // Sizes/bold often live only in the style or docDefaults.
+  for (final run in para.runs) {
+    run.sizePt ??= styleDef?.sizePt ?? docDefaultSizePt;
+    if (styleDef?.bold == true) run.bold = true;
+    if (styleDef?.italic == true) run.italic = true;
   }
   return para;
 }
@@ -358,16 +582,16 @@ $relEntries</Relationships>''');
         body.writeln(_paragraphXml(p));
       case DocTable t:
         body.writeln(_tableXml(t));
-      case DocImage _:
+      case DocImage im:
         imageIndex++;
-        body.writeln(_imageXml(imageIndex));
+        body.writeln(_imageXml(imageIndex, im));
     }
   }
   addText('word/document.xml', '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
-$body    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+$body    <w:sectPr><w:pgSz w:w="${(doc.section.pageWidthPt * 20).round()}" w:h="${(doc.section.pageHeightPt * 20).round()}"/><w:pgMar w:top="${(doc.section.marginTopPt * 20).round()}" w:right="${(doc.section.marginRightPt * 20).round()}" w:bottom="${(doc.section.marginBottomPt * 20).round()}" w:left="${(doc.section.marginLeftPt * 20).round()}"/></w:sectPr>
   </w:body>
 </w:document>''');
 
@@ -381,6 +605,7 @@ String _paragraphXml(DocParagraph p) {
   final props = StringBuffer();
   final styleId = switch (p.style) {
     DocStyle.title => 'Title',
+    DocStyle.subtitle => 'Subtitle',
     DocStyle.heading1 => 'Heading1',
     DocStyle.heading2 => 'Heading2',
     DocStyle.heading3 => 'Heading3',
@@ -401,6 +626,19 @@ String _paragraphXml(DocParagraph p) {
     DocAlign.left => null,
   };
   if (jc != null) props.write('<w:jc w:val="$jc"/>');
+  if (p.spaceBeforePt > 0 || p.spaceAfterPt > 0 || p.lineSpacing != 1.15) {
+    props.write(
+      '<w:spacing w:before="${(p.spaceBeforePt * 20).round()}" '
+      'w:after="${(p.spaceAfterPt * 20).round()}" '
+      'w:line="${(p.lineSpacing * 240).round()}" w:lineRule="auto"/>',
+    );
+  }
+  if (p.indentLeftPt != 0 || p.firstLineIndentPt != 0) {
+    final first = p.firstLineIndentPt >= 0
+        ? ' w:firstLine="${(p.firstLineIndentPt * 20).round()}"'
+        : ' w:hanging="${(-p.firstLineIndentPt * 20).round()}"';
+    props.write('<w:ind w:left="${(p.indentLeftPt * 20).round()}"$first/>');
+  }
 
   final runs = StringBuffer();
   for (final run in p.runs) {
@@ -454,17 +692,20 @@ String _tableXml(DocTable t) {
   return buffer.toString();
 }
 
-String _imageXml(int index) =>
-    '''
+String _imageXml(int index, DocImage image) {
+  final cx = ((image.widthPt ?? 360) * 12700).round();
+  final cy = ((image.heightPt ?? 270) * 12700).round();
+  return '''
 <w:p><w:r><w:drawing><wp:inline>
-<wp:extent cx="4572000" cy="3429000"/>
+<wp:extent cx="$cx" cy="$cy"/>
 <wp:docPr id="$index" name="Picture $index"/>
 <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
 <pic:pic><pic:nvPicPr><pic:cNvPr id="$index" name="image$index"/><pic:cNvPicPr/></pic:nvPicPr>
 <pic:blipFill><a:blip r:embed="rIdImg$index"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="3429000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>
+<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>
 </pic:pic></a:graphicData></a:graphic>
 </wp:inline></w:drawing></w:r></w:p>''';
+}
 
 const _stylesXml = '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -477,6 +718,11 @@ const _stylesXml = '''
     <w:name w:val="Title"/>
     <w:pPr><w:spacing w:after="300"/></w:pPr>
     <w:rPr><w:b/><w:sz w:val="56"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Subtitle">
+    <w:name w:val="Subtitle"/>
+    <w:pPr><w:jc w:val="center"/><w:spacing w:after="240"/></w:pPr>
+    <w:rPr><w:sz w:val="28"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>

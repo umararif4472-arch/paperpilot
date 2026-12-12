@@ -42,7 +42,7 @@ richDocToDeltaOps(RichDoc doc) {
           DocStyle.title || DocStyle.heading1 => 1,
           DocStyle.heading2 => 2,
           DocStyle.heading3 => 3,
-          DocStyle.normal => null,
+          DocStyle.normal || DocStyle.subtitle => null,
         };
         if (header != null) blockAttrs['header'] = header;
         if (p.list != null) {

@@ -18,7 +18,7 @@ import '../editor/pdf_markup_screen.dart';
 import '../editor/text_editor_screen.dart';
 import '../editor/xlsx_edit_screen.dart';
 import '../ocr/ocr_result_screen.dart';
-import 'docx_rich_view.dart';
+import 'docx_page_view.dart';
 
 /// Universal opener (Phase A): routes a library document to its
 /// in-app viewer. Everything here is view-only for now and says so
@@ -367,7 +367,7 @@ class DocxViewScreen extends StatelessWidget {
             return _LoadingError(error: snapshot.error);
           }
           if (!snapshot.hasData) return const _LoadingError();
-          return RichDocView(doc: snapshot.data!);
+          return DocxPageView(doc: snapshot.data!);
         },
       ),
     );
