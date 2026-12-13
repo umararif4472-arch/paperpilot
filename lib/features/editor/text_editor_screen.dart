@@ -11,6 +11,7 @@ import '../../data/models/document_model.dart';
 import '../../providers/app_provider.dart';
 import '../../services/file_readers.dart';
 import '../../services/file_writers.dart';
+import '../viewer/save_as_sheet.dart';
 
 /// Full text editor for the plain-text family (saved in place, in
 /// the same format) and BASIC .docx editing: the document's text
@@ -59,7 +60,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     }
   }
 
-  Future<void> _save() async {
+  /// Save edits in place; [popAfter] false flushes before a
+  /// Save As export so the export includes the edits.
+  Future<void> _save({bool popAfter = true}) async {
     setState(() => _saving = true);
     try {
       final file = File(widget.document.path);
@@ -71,7 +74,10 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       }
       if (!mounted) return;
       await context.read<AppProvider>().refreshDocument(widget.document);
-      if (!mounted) return;
+      if (!mounted || !popAfter) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Saved ${widget.document.name} in the same format.'),
@@ -79,6 +85,10 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       );
       Navigator.pop(context);
     } catch (e) {
+      if (!popAfter) {
+        if (mounted) setState(() => _saving = false);
+        rethrow;
+      }
       if (mounted) {
         setState(() => _saving = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -103,6 +113,22 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         actions: [
+          TextButton(
+            onPressed: _loading || _saving
+                ? null
+                : () => showSaveAsSheet(
+                    context,
+                    widget.document,
+                    beforeExport: () => _save(popAfter: false),
+                  ),
+            child: const Text(
+              'Save as',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppTheme.goldDark,
+              ),
+            ),
+          ),
           TextButton(
             onPressed: _loading || _saving ? null : _save,
             child: _saving

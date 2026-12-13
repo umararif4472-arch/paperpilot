@@ -19,6 +19,7 @@ import '../editor/text_editor_screen.dart';
 import '../editor/xlsx_edit_screen.dart';
 import '../ocr/ocr_result_screen.dart';
 import 'docx_page_view.dart';
+import 'save_as_sheet.dart';
 
 /// Universal opener (Phase A): routes a library document to its
 /// in-app viewer. Everything here is view-only for now and says so
@@ -43,7 +44,14 @@ Future<void> openDocumentViewer(BuildContext context, DocumentModel doc) async {
   };
   if (screen == null) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('PaperPilot can\'t open .${doc.extension} yet.')),
+      SnackBar(
+        content: Text(
+          doc.extension == 'doc'
+              ? 'Legacy .doc files are not supported yet — open it in '
+                    'Word or WPS and save as .docx first.'
+              : 'PaperPilot can\'t open .${doc.extension} yet.',
+        ),
+      ),
     );
     return;
   }
@@ -59,12 +67,16 @@ class _ViewerScaffold extends StatelessWidget {
   /// honest view-only notice.
   final VoidCallback? onEdit;
   final String? editLabel;
+
+  /// When set, the banner gains a gold Save As / Export action.
+  final DocumentModel? document;
   const _ViewerScaffold({
     required this.title,
     required this.typeLabel,
     required this.child,
     this.onEdit,
     this.editLabel,
+    this.document,
   });
 
   @override
@@ -104,6 +116,23 @@ class _ViewerScaffold extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (document != null)
+                  TextButton.icon(
+                    onPressed: () => showSaveAsSheet(context, document!),
+                    icon: const Icon(
+                      Icons.save_as_outlined,
+                      size: 15,
+                      color: AppTheme.gold,
+                    ),
+                    label: const Text(
+                      'Save as',
+                      style: TextStyle(
+                        color: AppTheme.gold,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
                 if (onEdit != null)
                   TextButton.icon(
                     onPressed: onEdit,
@@ -252,6 +281,7 @@ class _PdfViewScreenState extends State<PdfViewScreen> {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: widget.document.name,
+      document: widget.document,
       typeLabel: 'PDF',
       editLabel: 'Annotate',
       onEdit: () => Navigator.of(context).push(
@@ -302,6 +332,7 @@ class ImageViewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: document.name,
+      document: document,
       typeLabel: 'Image',
       editLabel: 'Edit image',
       onEdit: () => Navigator.of(context).push(
@@ -356,6 +387,7 @@ class DocxViewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: document.name,
+      document: document,
       typeLabel: 'Word',
       onEdit: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => DocxEditorScreen(document: document)),
@@ -383,6 +415,7 @@ class XlsxViewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: document.name,
+      document: document,
       typeLabel: 'Excel',
       onEdit: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => XlsxEditScreen(document: document)),
@@ -486,6 +519,7 @@ class PptxViewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: document.name,
+      document: document,
       typeLabel: 'PowerPoint',
       child: FutureBuilder<List<PptxSlide>>(
         future: File(document.path).readAsBytes().then((b) => pptxSlides(b)),
@@ -554,6 +588,7 @@ class TextFileViewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ViewerScaffold(
       title: document.name,
+      document: document,
       typeLabel: document.typeLabel,
       onEdit: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => TextEditorScreen(document: document)),

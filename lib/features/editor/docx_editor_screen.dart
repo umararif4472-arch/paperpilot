@@ -11,6 +11,7 @@ import '../../providers/app_provider.dart';
 import '../../services/docx_delta.dart';
 import '../../services/docx_rich.dart';
 import '../viewer/docx_rich_view.dart';
+import '../viewer/save_as_sheet.dart';
 import 'text_editor_screen.dart';
 
 /// Rich Word editor (v1.8.0): bold/italic/underline, headings,
@@ -64,7 +65,10 @@ class _DocxEditorScreenState extends State<DocxEditorScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  /// Save edits in place. With [popAfter] false this is the
+  /// flush step before a Save As export, so the exported file
+  /// includes the edits.
+  Future<void> _save({bool popAfter = true}) async {
     final controller = _controller;
     if (controller == null || _saving) return;
     setState(() => _saving = true);
@@ -75,12 +79,13 @@ class _DocxEditorScreenState extends State<DocxEditorScreen> {
       await File(widget.document.path).writeAsBytes(bytes);
       if (!mounted) return;
       await context.read<AppProvider>().refreshDocument(widget.document);
-      if (!mounted) return;
+      if (!mounted || !popAfter) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Saved with formatting kept.')),
       );
       Navigator.of(context).pop();
     } catch (e) {
+      if (!popAfter) rethrow;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -110,6 +115,20 @@ class _DocxEditorScreenState extends State<DocxEditorScreen> {
           style: const TextStyle(fontSize: 16),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: _saving
+                ? null
+                : () => showSaveAsSheet(
+                    context,
+                    widget.document,
+                    beforeExport: () => _save(popAfter: false),
+                  ),
+            icon: const Icon(Icons.save_as_outlined, color: AppTheme.gold),
+            label: const Text(
+              'Save as',
+              style: TextStyle(color: AppTheme.gold),
+            ),
+          ),
           TextButton.icon(
             onPressed: _saving ? null : _save,
             icon: const Icon(Icons.save_outlined, color: AppTheme.gold),

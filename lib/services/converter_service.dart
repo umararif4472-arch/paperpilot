@@ -10,6 +10,8 @@ import '../data/models/document_model.dart';
 import '../providers/app_provider.dart';
 import 'ai_cam_service.dart';
 import 'file_readers.dart';
+import 'docx_pdf.dart';
+import 'docx_rich.dart';
 import 'file_writers.dart';
 import 'pdf_ops_service.dart';
 
@@ -51,26 +53,44 @@ class ConverterService {
         ];
       case 'pdf':
         return const [
-          ConvertTarget('jpg', 'JPG (one per page)'),
-          ConvertTarget('png', 'PNG (one per page)'),
           ConvertTarget(
             'docx',
             'Word (.docx)',
-            note: 'Text only, read by OCR — layout not preserved',
+            note:
+                'Text reconstruction read by OCR — layout is not '
+                'pixel-perfect; scanned pages are read automatically',
           ),
+          ConvertTarget(
+            'txt',
+            'Text (.txt)',
+            note: 'Text read by OCR from every page',
+          ),
+          ConvertTarget('pdf', 'PDF (copy)'),
+          ConvertTarget('jpg', 'JPG (one per page)'),
+          ConvertTarget('png', 'PNG (one per page)'),
         ];
       case 'docx':
         return const [
-          ConvertTarget('pdf', 'PDF'),
+          ConvertTarget(
+            'pdf',
+            'PDF',
+            note: 'Formatted — pages, alignment, tables and figures kept',
+          ),
+          ConvertTarget('docx', 'Word (.docx) — copy'),
           ConvertTarget('txt', 'Text (.txt)'),
         ];
       case 'txt':
         return const [
           ConvertTarget('pdf', 'PDF'),
           ConvertTarget('docx', 'Word (.docx)'),
+          ConvertTarget('txt', 'Text (.txt) — copy'),
         ];
       case 'md':
-        return const [ConvertTarget('pdf', 'PDF')];
+        return const [
+          ConvertTarget('pdf', 'PDF'),
+          ConvertTarget('docx', 'Word (.docx)'),
+          ConvertTarget('txt', 'Text (.txt)'),
+        ];
       case 'csv':
         return const [ConvertTarget('xlsx', 'Excel (.xlsx)')];
       case 'xlsx':
@@ -176,13 +196,34 @@ class ConverterService {
       case 'docx->txt':
         await emit('$stem.txt', utf8.encode(docxToText(sourceBytes)));
       case 'docx->pdf':
-        created.add(
-          await app.createPdfFromText(
-            title: stem,
-            body: docxToText(sourceBytes),
-            subjectId: doc.subjectId,
-          ),
+        await emit(
+          '$stem.pdf',
+          await richDocToPdfBytes(parseDocxRich(sourceBytes)),
         );
+      case 'docx->docx':
+      case 'pdf->pdf':
+      case 'txt->txt':
+        await emit('${stem}_copy.$target', sourceBytes);
+      case 'pdf->txt':
+        final dir = await app.paperPilotDirPath();
+        final pages = await PdfOpsService.renderPages(
+          inputPath: doc.path,
+          outputDir: '$dir/convert_${DateTime.now().millisecondsSinceEpoch}',
+        );
+        final texts = <String>[];
+        for (var i = 0; i < pages.length; i++) {
+          final outcome = await AiCamService.extractTextDetailed(pages[i]);
+          if (outcome.text.trim().isNotEmpty) {
+            texts.add(
+              pages.length > 1
+                  ? '— Page ${i + 1} —\n${outcome.text.trim()}'
+                  : outcome.text.trim(),
+            );
+          }
+        }
+        await emit('$stem.txt', utf8.encode(texts.join('\n\n')));
+      case 'md->txt':
+        await emit('$stem.txt', utf8.encode(decodeTextFile(sourceBytes)));
       case 'txt->docx':
       case 'md->docx':
         await emit(

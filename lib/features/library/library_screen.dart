@@ -12,7 +12,7 @@ import '../../core/widgets/create_flows.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
-import '../viewer/converter_sheet.dart';
+import '../viewer/save_as_sheet.dart';
 import '../viewer/file_viewer_screens.dart';
 import '../../providers/app_provider.dart';
 
@@ -260,7 +260,7 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
           );
         }
       } else if (action == 'convert') {
-        await showConverterSheet(context, document);
+        await showSaveAsSheet(context, document);
       } else if (action == 'extract') {
         await extractTextFromDocument(context, document);
       } else if (action == 'external') {
@@ -282,7 +282,7 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
         'pdf',
       }.contains(document.extension))
         const PopupMenuItem(value: 'extract', child: Text('Extract text')),
-      const PopupMenuItem(value: 'convert', child: Text('Convert to…')),
+      const PopupMenuItem(value: 'convert', child: Text('Save as / Export…')),
       const PopupMenuItem(
         value: 'external',
         child: Text('Open in another app'),
