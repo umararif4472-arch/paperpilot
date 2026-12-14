@@ -7,6 +7,7 @@ import '../../providers/app_provider.dart';
 import '../../services/google_auth_service.dart';
 import '../auth/sign_in_screen.dart';
 import '../legal/privacy_policy_screen.dart';
+import '../study/upgrade_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -109,6 +110,18 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+            _SettingTile(
+              icon: Icons.workspace_premium_outlined,
+              title: 'PaperPilot Premium',
+              subtitle: app.isPremium
+                  ? 'Premium is active on this device (testing).'
+                  : 'AI Notes, AI Quiz and AI Viva. The toolkit '
+                        'stays free.',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+              ),
+            ),
             const _SettingTile(
               icon: Icons.storage_outlined,
               title: 'Storage',
@@ -134,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.info_outline,
               title: 'About PaperPilot',
               subtitle:
-                  'Version 1.4.0 — Your documents. Organized. '
+                  'Version 1.11.0 — Your documents. Organized. '
                   'Optimized. Ready.',
             ),
           ],

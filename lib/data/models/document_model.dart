@@ -1,3 +1,28 @@
+/// What kind of study document this is (AI Study OS, v1.11.0).
+/// Detected on-device from filename + text; the user can correct
+/// it and corrections teach the classifier.
+enum DocType {
+  assignment('Assignments', 'Assignment'),
+  quiz('Quizzes', 'Quiz'),
+  lectureSlides('Lecture Slides', 'Lecture Slides'),
+  caseStudy('Case Studies', 'Case Study'),
+  notes('Notes', 'Notes'),
+  pastPaper('Past Papers', 'Past Paper'),
+  other('Other', 'Other');
+
+  /// Plural label for sections/tabs.
+  final String sectionLabel;
+
+  /// Singular label for one document.
+  final String label;
+  const DocType(this.sectionLabel, this.label);
+
+  static DocType fromName(String? name) => DocType.values.firstWhere(
+    (t) => t.name == name,
+    orElse: () => DocType.other,
+  );
+}
+
 class DocumentModel {
   final String name;
   final String path;
@@ -17,6 +42,13 @@ class DocumentModel {
 
   final bool favorite;
 
+  /// Study document type (assignment/quiz/slides/…).
+  final DocType docType;
+
+  /// True when auto-organize was not confident about the subject
+  /// or type — the Library asks for one-tap confirm/correct.
+  final bool needsReview;
+
   const DocumentModel({
     required this.name,
     required this.path,
@@ -26,6 +58,8 @@ class DocumentModel {
     this.kind = 'pdf',
     this.ocrText,
     this.favorite = false,
+    this.docType = DocType.other,
+    this.needsReview = false,
   });
 
   DocumentModel copyWith({
@@ -33,6 +67,9 @@ class DocumentModel {
     bool clearSubject = false,
     bool? favorite,
     int? size,
+    DocType? docType,
+    bool? needsReview,
+    String? ocrText,
   }) {
     return DocumentModel(
       name: name,
@@ -41,8 +78,10 @@ class DocumentModel {
       createdAt: createdAt,
       subjectId: clearSubject ? null : (subjectId ?? this.subjectId),
       kind: kind,
-      ocrText: ocrText,
+      ocrText: ocrText ?? this.ocrText,
       favorite: favorite ?? this.favorite,
+      docType: docType ?? this.docType,
+      needsReview: needsReview ?? this.needsReview,
     );
   }
 
@@ -56,6 +95,8 @@ class DocumentModel {
       'kind': kind,
       'ocrText': ocrText,
       'favorite': favorite,
+      'docType': docType.name,
+      'needsReview': needsReview,
     };
   }
 
@@ -69,6 +110,8 @@ class DocumentModel {
       kind: json['kind'] as String? ?? 'pdf',
       ocrText: json['ocrText'] as String?,
       favorite: json['favorite'] as bool? ?? false,
+      docType: DocType.fromName(json['docType'] as String?),
+      needsReview: json['needsReview'] as bool? ?? false,
     );
   }
 

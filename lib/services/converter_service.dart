@@ -133,6 +133,7 @@ class ConverterService {
       final createdDoc = await app.registerExistingFile(
         path,
         subjectId: doc.subjectId,
+        docType: doc.docType,
       );
       created.add(createdDoc);
       return createdDoc;
@@ -237,6 +238,7 @@ class ConverterService {
             title: stem,
             body: decodeTextFile(sourceBytes),
             subjectId: doc.subjectId,
+            docType: doc.docType,
           ),
         );
       case 'csv->xlsx':

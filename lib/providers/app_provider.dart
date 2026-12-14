@@ -13,8 +13,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/models/document_model.dart';
 import '../data/models/profile_model.dart';
 import '../data/models/note_model.dart';
+import '../data/models/study_plan_model.dart';
 import '../data/models/subject_model.dart';
+import '../services/doc_type_classifier.dart';
 import '../services/docx_service.dart';
+import '../services/file_readers.dart';
 import '../services/subject_classifier.dart';
 
 class AppProvider extends ChangeNotifier {
@@ -23,6 +26,10 @@ class AppProvider extends ChangeNotifier {
   static const String _notesKey = 'paperpilot_notes';
   static const String _learnedKey = 'paperpilot_learned_keywords';
   static const String _profileKey = 'paperpilot_profile';
+  static const String _plansKey = 'paperpilot_study_plans';
+  static const String _typeLearnedKey = 'paperpilot_learned_type_keywords';
+  static const String _premiumKey = 'paperpilot_premium';
+  static const String _aiUsageKey = 'paperpilot_ai_usage_count';
 
   // Editorial, muted subject tones — no neon, no rainbow cards.
   static const List<int> subjectColors = [
@@ -40,6 +47,10 @@ class AppProvider extends ChangeNotifier {
   final List<SubjectModel> _subjects = [];
   final List<NoteModel> _notes = [];
   final Map<String, List<String>> _learned = {};
+  final Map<DocType, List<String>> _typeLearned = {};
+  final List<StudyPlanModel> _plans = [];
+  bool _isPremium = false;
+  int _aiUsageCount = 0;
   ProfileModel? _profile;
   bool _isLoading = false;
 
@@ -117,6 +128,29 @@ class AppProvider extends ChangeNotifier {
           Map<String, dynamic>.from(jsonDecode(profileData) as Map),
         );
       }
+      await _loadList(prefs, _plansKey, (e) {
+        _plans
+          ..clear()
+          ..addAll(
+            e.map((x) => StudyPlanModel.fromJson(Map<String, dynamic>.from(x))),
+          );
+      });
+      final typeLearnedData = await prefs.getString(_typeLearnedKey);
+      if (typeLearnedData != null) {
+        final decoded = jsonDecode(typeLearnedData) as Map<String, dynamic>;
+        _typeLearned
+          ..clear()
+          ..addAll(
+            decoded.map(
+              (k, v) => MapEntry(
+                DocType.fromName(k),
+                (v as List<dynamic>).cast<String>(),
+              ),
+            ),
+          );
+      }
+      _isPremium = await prefs.getBool(_premiumKey) ?? false;
+      _aiUsageCount = await prefs.getInt(_aiUsageKey) ?? 0;
       final learnedData = await prefs.getString(_learnedKey);
       if (learnedData != null) {
         final decoded = jsonDecode(learnedData) as Map<String, dynamic>;
@@ -157,6 +191,17 @@ class AppProvider extends ChangeNotifier {
   Future<void> _saveNotes() =>
       _save(_notesKey, _notes.map((n) => n.toJson()).toList());
 
+  Future<void> _savePlans() =>
+      _save(_plansKey, _plans.map((p) => p.toJson()).toList());
+
+  Future<void> _saveTypeLearned() async {
+    final prefs = SharedPreferencesAsync();
+    await prefs.setString(
+      _typeLearnedKey,
+      jsonEncode({for (final e in _typeLearned.entries) e.key.name: e.value}),
+    );
+  }
+
   Future<void> _saveLearned() async {
     final prefs = SharedPreferencesAsync();
     await prefs.setString(_learnedKey, jsonEncode(_learned));
@@ -175,6 +220,8 @@ class AppProvider extends ChangeNotifier {
     String? subjectId,
     String? ocrText,
     String? displayName,
+    DocType docType = DocType.other,
+    bool needsReview = false,
   }) async {
     final document = DocumentModel(
       name: displayName ?? file.path.split('/').last,
@@ -184,6 +231,8 @@ class AppProvider extends ChangeNotifier {
       subjectId: subjectId,
       kind: kind,
       ocrText: ocrText,
+      docType: docType,
+      needsReview: needsReview,
     );
     _documents.insert(0, document);
     await _saveDocuments();
@@ -232,6 +281,8 @@ class AppProvider extends ChangeNotifier {
     }
     _subjects.removeWhere((s) => s.id == subject.id);
     _learned.remove(subject.id);
+    _plans.removeWhere((plan) => plan.subjectId == subject.id);
+    await _savePlans();
     await _saveSubjects();
     await _saveDocuments();
     await _saveNotes();
@@ -347,7 +398,177 @@ class AppProvider extends ChangeNotifier {
       await sink.close();
     }
     onProgress?.call(null); // organizing (indeterminate)
-    return _registerFile(target, kind: ext);
+    final organized = await _autoOrganize(target, ext);
+    return _registerFile(
+      target,
+      kind: ext,
+      subjectId: organized.subjectId,
+      ocrText: organized.textSnippet,
+      docType: organized.type,
+      needsReview: organized.needsReview,
+    );
+  }
+
+  /// AI Study OS auto-organize: detect subject (existing
+  /// cold-start learning) + document type from filename and
+  /// extracted text. Confident detections file automatically;
+  /// anything unsure lands in Unsorted with needsReview so the
+  /// Library can ask for one-tap confirm/correct. PDFs and
+  /// images use filename + any OCR text (no silent heavy OCR).
+  Future<
+    ({String? subjectId, DocType type, bool needsReview, String? textSnippet})
+  >
+  _autoOrganize(File file, String ext) async {
+    final name = file.path.split('/').last;
+    var text = '';
+    try {
+      final bytes = await file.readAsBytes();
+      text = switch (ext) {
+        'docx' => docxToText(bytes),
+        'pptx' => pptxSlides(bytes).map((s) => s.text).join('\n'),
+        'xlsx' => xlsxSheets(
+          bytes,
+        ).map((s) => s.rows.expand((r) => r).join(' ')).join('\n'),
+        'txt' || 'md' || 'csv' || 'json' => decodeTextFile(bytes),
+        _ => '',
+      };
+    } catch (e) {
+      debugPrint('Auto-organize text extraction failed: $e');
+    }
+    final signal = '$name\n$text';
+    final subjectSuggestion = suggestSubject(signal);
+    final typeSuggestion = DocTypeClassifier.suggest(
+      fileName: name,
+      text: text,
+      extension: ext,
+      learnedKeywords: _typeLearned,
+    );
+    final subjectConfident =
+        subjectSuggestion != null && subjectSuggestion.confidence >= 0.55;
+    final snippet = text.trim().isEmpty
+        ? null
+        : text.trim().substring(0, text.trim().length.clamp(0, 4000));
+    return (
+      subjectId: subjectConfident ? subjectSuggestion.subject.id : null,
+      type: typeSuggestion.confident ? typeSuggestion.type : DocType.other,
+      needsReview: !subjectConfident || !typeSuggestion.confident,
+      textSnippet: snippet,
+    );
+  }
+
+  /// Documents waiting for one-tap confirm/correct.
+  List<DocumentModel> get needsReviewDocuments =>
+      _documents.where((d) => d.needsReview).toList();
+
+  List<DocumentModel> documentsForType(DocType type, {String? subjectId}) =>
+      _documents
+          .where(
+            (d) =>
+                d.docType == type &&
+                (subjectId == null || d.subjectId == subjectId),
+          )
+          .toList();
+
+  /// Confirm/correct a document's subject + type. Corrections
+  /// teach both classifiers (subject keywords + type keywords
+  /// from the filename), like the existing subject learning.
+  Future<void> organizeDocument(
+    DocumentModel doc, {
+    required String? subjectId,
+    required DocType type,
+  }) async {
+    final index = _documents.indexWhere((d) => d.path == doc.path);
+    if (index == -1) return;
+    _documents[index] = _documents[index].copyWith(
+      subjectId: subjectId,
+      clearSubject: subjectId == null,
+      docType: type,
+      needsReview: false,
+    );
+    await _saveDocuments();
+    notifyListeners();
+    await learnFromFiling(subjectId, doc.ocrText ?? doc.name);
+    if (type != DocType.other) {
+      final words = SubjectClassifier.topWords(doc.name, count: 4);
+      final existing = _typeLearned[type] ?? <String>[];
+      _typeLearned[type] = {...existing, ...words}.take(40).toList();
+      await _saveTypeLearned();
+    }
+  }
+
+  // --- Study planner ---
+
+  List<StudyPlanModel> get studyPlans => List.unmodifiable(_plans);
+
+  StudyPlanModel? planForSubject(String subjectId) {
+    for (final plan in _plans) {
+      if (plan.subjectId == subjectId) return plan;
+    }
+    return null;
+  }
+
+  Future<StudyPlanModel> createOrUpdatePlan({
+    required String subjectId,
+    required DateTime examDate,
+  }) async {
+    final existing = planForSubject(subjectId);
+    final StudyPlanModel plan;
+    if (existing != null) {
+      plan = existing.copyWith(examDate: examDate);
+      _plans[_plans.indexOf(existing)] = plan;
+    } else {
+      plan = StudyPlanModel(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        subjectId: subjectId,
+        examDate: examDate,
+        createdAt: DateTime.now(),
+      );
+      _plans.add(plan);
+    }
+    await _savePlans();
+    notifyListeners();
+    return plan;
+  }
+
+  Future<void> deletePlan(StudyPlanModel plan) async {
+    _plans.removeWhere((p) => p.id == plan.id);
+    await _savePlans();
+    notifyListeners();
+  }
+
+  Future<void> toggleStudyTask(StudyPlanModel plan, String taskId) async {
+    final index = _plans.indexWhere((p) => p.id == plan.id);
+    if (index == -1) return;
+    final done = {..._plans[index].doneTaskIds};
+    if (!done.remove(taskId)) done.add(taskId);
+    _plans[index] = _plans[index].copyWith(doneTaskIds: done);
+    await _savePlans();
+    notifyListeners();
+  }
+
+  // --- Premium (freemium model) ---
+  // All toolkit features are free. AI study features are
+  // Premium. No real billing yet (Play Billing is a later
+  // phase); the flag is local so the gate can be tested.
+
+  bool get isPremium => _isPremium;
+
+  /// AI feature uses so far — kept countable for future
+  /// free-tier limits.
+  int get aiUsageCount => _aiUsageCount;
+
+  Future<void> setPremiumForTesting(bool value) async {
+    _isPremium = value;
+    final prefs = SharedPreferencesAsync();
+    await prefs.setBool(_premiumKey, value);
+    notifyListeners();
+  }
+
+  Future<void> recordAiUse() async {
+    _aiUsageCount++;
+    final prefs = SharedPreferencesAsync();
+    await prefs.setInt(_aiUsageKey, _aiUsageCount);
+    notifyListeners();
   }
 
   /// Re-reads a document's size after an in-place edit.
@@ -368,6 +589,7 @@ class AppProvider extends ChangeNotifier {
     String path, {
     String? displayName,
     String? subjectId,
+    DocType docType = DocType.other,
   }) async {
     final ext = extensionOf(path);
     return _registerFile(
@@ -375,6 +597,7 @@ class AppProvider extends ChangeNotifier {
       kind: ext,
       displayName: displayName,
       subjectId: subjectId,
+      docType: docType,
     );
   }
 
@@ -590,6 +813,7 @@ class AppProvider extends ChangeNotifier {
     required String title,
     required String body,
     String? subjectId,
+    DocType docType = DocType.other,
   }) async {
     final pdf = pw.Document();
     pdf.addPage(
@@ -624,6 +848,7 @@ class AppProvider extends ChangeNotifier {
       kind: 'pdf',
       subjectId: subjectId,
       displayName: '$safeTitle.pdf',
+      docType: docType,
     );
   }
 

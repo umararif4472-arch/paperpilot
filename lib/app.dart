@@ -8,6 +8,7 @@ import 'features/home/home_screen.dart';
 import 'features/library/library_screen.dart';
 import 'features/notes/notes_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/study/study_screen.dart';
 import 'features/tools/tools_screen.dart';
 
 class PaperPilotApp extends StatelessWidget {
@@ -55,6 +56,7 @@ class _MainNavigationState extends State<MainNavigation> {
     HomeScreen(),
     NotesScreen(),
     LibraryScreen(),
+    StudyScreen(),
     ToolsScreen(),
     SettingsScreen(),
   ];
@@ -81,6 +83,11 @@ class _MainNavigationState extends State<MainNavigation> {
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder_rounded),
             label: 'Files',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.school_outlined),
+            selectedIcon: Icon(Icons.school_rounded),
+            label: 'Study',
           ),
           NavigationDestination(
             icon: Icon(Icons.grid_view_outlined),

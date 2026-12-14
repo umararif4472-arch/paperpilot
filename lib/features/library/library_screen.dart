@@ -12,6 +12,7 @@ import '../../core/widgets/create_flows.dart';
 import '../../core/widgets/logo.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../data/models/document_model.dart';
+import '../study/organize_sheet.dart';
 import '../viewer/save_as_sheet.dart';
 import '../viewer/file_viewer_screens.dart';
 import '../../providers/app_provider.dart';
@@ -27,6 +28,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   String _filter = 'all'; // all | unsorted | favorites | subject id
+  DocType? _typeFilter;
   String _query = '';
   bool _grid = false;
 
@@ -37,6 +39,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       'favorites' => app.favorites,
       _ => app.documentsForSubject(_filter),
     };
+    if (_typeFilter != null) {
+      docs = docs.where((d) => d.docType == _typeFilter).toList();
+    }
     if (_query.isNotEmpty) {
       final q = _query.toLowerCase();
       docs = docs
@@ -129,6 +134,76 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 38,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: const Text('All types'),
+                      selected: _typeFilter == null,
+                      onSelected: (_) => setState(() => _typeFilter = null),
+                    ),
+                  ),
+                  for (final type in DocType.values)
+                    if (app.documentsForType(type).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            '${type.sectionLabel} '
+                            '(${app.documentsForType(type).length})',
+                          ),
+                          selected: _typeFilter == type,
+                          onSelected: (_) => setState(() => _typeFilter = type),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            if (app.needsReviewDocuments.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () =>
+                    showOrganizeSheet(context, app.needsReviewDocuments.first),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.chipBackground,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_outlined,
+                        color: AppTheme.goldDark,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${app.needsReviewDocuments.length} file(s) '
+                          'need organizing — tap to confirm subject '
+                          'and type.',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.obsidian,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: AppTheme.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             AnimatedImportButton(
               onPick: () async {
@@ -259,6 +334,8 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
             document.ocrText ?? '',
           );
         }
+      } else if (action == 'organize') {
+        await showOrganizeSheet(context, document);
       } else if (action == 'convert') {
         await showSaveAsSheet(context, document);
       } else if (action == 'extract') {
@@ -292,6 +369,10 @@ Widget _docMenu(BuildContext context, DocumentModel document) {
         child: Text(
           document.favorite ? 'Remove from favorites' : 'Add to favorites',
         ),
+      ),
+      const PopupMenuItem(
+        value: 'organize',
+        child: Text('Organize (subject + type)'),
       ),
       const PopupMenuItem(value: 'move', child: Text('Move to subject')),
       const PopupMenuItem(value: 'share', child: Text('Share')),
@@ -353,9 +434,10 @@ class _ListTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${document.typeLabel} • ${document.formattedSize} • '
-          '${document.formattedDate}'
-          '${subject == null ? '' : ' • ${subject.name}'}',
+          '${document.docType.label} • ${document.typeLabel} • '
+          '${document.formattedSize} • ${document.formattedDate}'
+          '${subject == null ? '' : ' • ${subject.name}'}'
+          '${document.needsReview ? ' • needs organizing' : ''}',
         ),
         onTap: () => _openFile(context, document),
         trailing: Row(
