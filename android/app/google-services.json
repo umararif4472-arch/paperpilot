@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "500483125758",
+    "project_id": "paperpilot-22c1e",
+    "storage_bucket": "paperpilot-22c1e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:500483125758:android:0a4ce30e1bcc75c37e10af",
+        "android_client_info": {
+          "package_name": "com.paperpilot.paperpilot"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "500483125758-4qr47jq41tnfgl183apcc9jj8g7rdhb1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.paperpilot.paperpilot",
+            "certificate_hash": "d4ee4b3ad6ce15701a09f0701a5dc8b3a8f18bb2"
+          }
+        },
+        {
+          "client_id": "500483125758-22bp36fjno03khpdl6963i98m3ltsddr.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASnS8CZ1jh6Vwd9OdLrekKl4_9QdBhXSk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "500483125758-22bp36fjno03khpdl6963i98m3ltsddr.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

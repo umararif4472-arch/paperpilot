@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+# APKs are uploaded as assets on a rolling PRIVATE release tag
+# (ci-apk), not as Actions artifacts: the free artifact storage
+# quota filled up (2026-12-14) and recalculation takes 6-12h.
+# The repo is private, so the release is not public.
+permissions:
+  contents: write
+
 # Two separate jobs (fresh runners each): running the universal and
 # arm64 builds back-to-back in one job repeatedly got the second
 # build cancelled by the runner ~90s into Gradle
@@ -50,12 +57,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: paperpilot-apk-universal
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+      - name: Upload APK (private release asset)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ci-apk >/dev/null 2>&1 || \
+            gh release create ci-apk --title "CI APK (private)" \
+              --notes "Rolling CI build assets. Not a public release."
+          gh release upload ci-apk \
+            build/app/outputs/flutter-apk/app-release.apk --clobber
 
   build-arm64:
     runs-on: ubuntu-latest
@@ -91,9 +101,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release --split-per-abi --target-platform android-arm64
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: paperpilot-apk-arm64
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          if-no-files-found: error
+      - name: Upload APK (private release asset)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ci-apk >/dev/null 2>&1 || \
+            gh release create ci-apk --title "CI APK (private)" \
+              --notes "Rolling CI build assets. Not a public release."
+          gh release upload ci-apk \
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk --clobber
