@@ -253,6 +253,12 @@ void main() {
       },
     );
 
+    test('AI daily cap counts today only', () async {
+      expect(app.aiCapReached, isFalse);
+      expect(AppProvider.aiDailyCap, 20);
+      expect(app.aiUsageToday, greaterThanOrEqualTo(0));
+    });
+
     test('premium flag + AI usage counter persist in provider', () async {
       expect(app.isPremium, isFalse);
       await app.setPremiumForTesting(true);

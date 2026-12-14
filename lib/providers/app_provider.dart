@@ -30,6 +30,8 @@ class AppProvider extends ChangeNotifier {
   static const String _typeLearnedKey = 'paperpilot_learned_type_keywords';
   static const String _premiumKey = 'paperpilot_premium';
   static const String _aiUsageKey = 'paperpilot_ai_usage_count';
+  static const String _aiUsageDayKey = 'paperpilot_ai_usage_day';
+  static const String _aiUsageTodayKey = 'paperpilot_ai_usage_today';
 
   // Editorial, muted subject tones — no neon, no rainbow cards.
   static const List<int> subjectColors = [
@@ -51,6 +53,8 @@ class AppProvider extends ChangeNotifier {
   final List<StudyPlanModel> _plans = [];
   bool _isPremium = false;
   int _aiUsageCount = 0;
+  String _aiUsageDay = '';
+  int _aiUsageToday = 0;
   ProfileModel? _profile;
   bool _isLoading = false;
 
@@ -151,6 +155,8 @@ class AppProvider extends ChangeNotifier {
       }
       _isPremium = await prefs.getBool(_premiumKey) ?? false;
       _aiUsageCount = await prefs.getInt(_aiUsageKey) ?? 0;
+      _aiUsageDay = await prefs.getString(_aiUsageDayKey) ?? '';
+      _aiUsageToday = await prefs.getInt(_aiUsageTodayKey) ?? 0;
       final learnedData = await prefs.getString(_learnedKey);
       if (learnedData != null) {
         final decoded = jsonDecode(learnedData) as Map<String, dynamic>;
@@ -557,6 +563,19 @@ class AppProvider extends ChangeNotifier {
   /// free-tier limits.
   int get aiUsageCount => _aiUsageCount;
 
+  /// Daily AI generation cap. The free Gemini tier is shared
+  /// across the whole project, so one device is capped at a
+  /// sensible 20 generations a day (Premium included) until
+  /// billing/limits are revisited at launch.
+  static const int aiDailyCap = 20;
+
+  static String _todayKey() =>
+      DateTime.now().toIso8601String().substring(0, 10);
+
+  int get aiUsageToday => _aiUsageDay == _todayKey() ? _aiUsageToday : 0;
+
+  bool get aiCapReached => aiUsageToday >= aiDailyCap;
+
   Future<void> setPremiumForTesting(bool value) async {
     _isPremium = value;
     final prefs = SharedPreferencesAsync();
@@ -566,8 +585,13 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> recordAiUse() async {
     _aiUsageCount++;
+    final today = _todayKey();
+    _aiUsageToday = _aiUsageDay == today ? _aiUsageToday + 1 : 1;
+    _aiUsageDay = today;
     final prefs = SharedPreferencesAsync();
     await prefs.setInt(_aiUsageKey, _aiUsageCount);
+    await prefs.setString(_aiUsageDayKey, _aiUsageDay);
+    await prefs.setInt(_aiUsageTodayKey, _aiUsageToday);
     notifyListeners();
   }
 
