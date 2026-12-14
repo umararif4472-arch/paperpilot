@@ -3,6 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../firebase_options.dart';
+
 /// Google Sign-In via Firebase Auth.
 /// [available] is true only when the app was built with a Firebase
 /// config (google-services.json) — initialisation is attempted once
@@ -13,7 +15,7 @@ class GoogleAuthService {
 
   static Future<void> init() async {
     try {
-      await Firebase.initializeApp();
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
       available = true;
     } catch (e) {
       available = false;

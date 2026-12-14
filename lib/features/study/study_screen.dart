@@ -431,10 +431,10 @@ class _AiTools extends StatelessWidget {
         title: Text('$feature — setup pending'),
         content: const Text(
           'Premium is active, but the AI service is not connected '
-          'yet. PaperPilot AI needs its Firebase project setup '
-          'before it can generate notes, quizzes and viva '
-          'questions.\n\nUntil then, Smart Notes below works fully '
-          'offline and free.',
+          'in the app yet. The PaperPilot Firebase project now '
+          'exists; AI generation switches on in the next update '
+          'once AI Logic is enabled for it.\n\nUntil then, Smart '
+          'Notes below works fully offline and free.',
         ),
         actions: [
           TextButton(
