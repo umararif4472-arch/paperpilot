@@ -8,6 +8,7 @@ import 'package:paperpilot/data/models/document_model.dart';
 import 'package:paperpilot/data/models/study_plan_model.dart';
 import 'package:paperpilot/features/study/study_screen.dart';
 import 'package:paperpilot/providers/app_provider.dart';
+import 'package:paperpilot/services/ai_study_service.dart';
 import 'package:paperpilot/services/doc_type_classifier.dart';
 import 'package:paperpilot/services/docx_service.dart';
 import 'package:paperpilot/services/smart_notes.dart';
@@ -284,6 +285,36 @@ void main() {
       expect(find.text('AI Quiz'), findsWidgets);
       expect(find.text('Smart Notes (offline)'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('AI reply parsing', () {
+    test('parses quiz JSON, skips broken items', () {
+      final questions = AiStudyService.parseQuiz(
+        'Here is your quiz: [{"question":"What is testing?",'
+        '"options":["Finding defects","Writing code","Designing UI",'
+        '"Deploying"],"answerIndex":0,"explanation":"Testing finds '
+        'defects."},{"question":"","options":[],"answerIndex":9}]',
+      );
+      expect(questions.length, 1);
+      expect(questions.first.answerIndex, 0);
+      expect(questions.first.options.length, 4);
+    });
+
+    test('parses viva JSON', () {
+      final questions = AiStudyService.parseViva(
+        '[{"question":"Define unit testing.","answer":"Testing one '
+        'small part of code alone."}]',
+      );
+      expect(questions.length, 1);
+      expect(questions.first.answer, contains('small part'));
+    });
+
+    test('unreadable AI reply throws a human message', () {
+      expect(
+        () => AiStudyService.parseQuiz('sorry, no quiz today'),
+        throwsA(isA<Exception>()),
+      );
     });
   });
 }

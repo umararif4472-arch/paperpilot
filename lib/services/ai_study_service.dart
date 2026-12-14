@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:firebase_ai/firebase_ai.dart';
+import 'package:flutter/foundation.dart';
+
+/// One AI-generated MCQ.
+class AiQuizQuestion {
+  final String question;
+  final List<String> options;
+  final int answerIndex;
+  final String explanation;
+  const AiQuizQuestion({
+    required this.question,
+    required this.options,
+    required this.answerIndex,
+    required this.explanation,
+  });
+}
+
+/// One AI-generated viva question with a model answer.
+class AiVivaQuestion {
+  final String question;
+  final String answer;
+  const AiVivaQuestion({required this.question, required this.answer});
+}
+
+/// AI study generation via Firebase AI Logic (free Gemini
+/// Developer API on the PaperPilot Spark project, enabled
+/// 2026-12-14). No App Check provider is added on purpose:
+/// enforcement is monitoring-only, and a debug provider would
+/// self-block release builds (NeighborMart lesson).
+///
+/// Model strategy mirrors NeighborMart: Flash first, one retry
+/// on Flash-Lite when Flash is overloaded, 45s per attempt.
+class AiStudyService {
+  static const _models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  static const _maxChars = 24000;
+
+  static String _clip(String text) {
+    final trimmed = text.trim();
+    return trimmed.length <= _maxChars
+        ? trimmed
+        : trimmed.substring(0, _maxChars);
+  }
+
+  static Future<String> _generate(String prompt) async {
+    Object? lastError;
+    for (final modelName in _models) {
+      try {
+        final model = FirebaseAI.googleAI().generativeModel(model: modelName);
+        final response = await model
+            .generateContent([Content.text(prompt)])
+            .timeout(const Duration(seconds: 45));
+        final text = response.text?.trim() ?? '';
+        if (text.isEmpty) throw Exception('The AI returned nothing.');
+        return text;
+      } catch (e) {
+        lastError = e;
+        debugPrint('AI model $modelName failed: $e');
+      }
+    }
+    debugPrint('AI generation failed on all models: $lastError');
+    throw Exception(
+      'AI is busy right now. Check your internet and try again '
+      'in a minute.',
+    );
+  }
+
+  /// Simple-English summary notes from document text.
+  static Future<String> generateNotes(String title, String text) {
+    return _generate('''
+You are a study assistant for a university student in Pakistan.
+Make clear revision notes from the document below, in simple English.
+
+Rules:
+- Start with a 2-line summary of what this document is about.
+- Then "Key points" as short bullet points (use •).
+- Then "Important definitions" if the document defines terms.
+- Then "Likely exam focus": 3-5 things an examiner would ask.
+- Keep it faithful to the document. Do not invent facts.
+- Plain text only, no markdown symbols like # or **.
+
+Document title: $title
+Document text:
+${_clip(text)}
+''');
+  }
+
+  /// MCQs with answers + explanations, parsed from strict JSON.
+  static Future<List<AiQuizQuestion>> generateQuiz(
+    String title,
+    String text, {
+    int count = 8,
+  }) async {
+    final raw = await _generate('''
+Make a $count-question multiple choice quiz from the document below
+for a university student. Questions must be answerable from the
+document only.
+
+Reply with ONLY a JSON array, no other text, in exactly this shape:
+[{"question":"...","options":["A","B","C","D"],"answerIndex":0,"explanation":"one short sentence"}]
+
+Document title: $title
+Document text:
+${_clip(text)}
+''');
+    return parseQuiz(raw);
+  }
+
+  /// Viva questions with model answers, parsed from strict JSON.
+  static Future<List<AiVivaQuestion>> generateViva(
+    String title,
+    String text, {
+    int count = 8,
+  }) async {
+    final raw = await _generate('''
+Make $count likely viva (oral exam) questions from the document
+below, each with a short model answer (2-3 sentences, simple
+English) a student can speak.
+
+Reply with ONLY a JSON array, no other text, in exactly this shape:
+[{"question":"...","answer":"..."}]
+
+Document title: $title
+Document text:
+${_clip(text)}
+''');
+    return parseViva(raw);
+  }
+
+  static List<dynamic> _jsonArray(String raw) {
+    final start = raw.indexOf('[');
+    final end = raw.lastIndexOf(']');
+    if (start < 0 || end <= start) {
+      throw Exception('The AI reply could not be read. Please try again.');
+    }
+    final decoded = jsonDecode(raw.substring(start, end + 1));
+    if (decoded is! List || decoded.isEmpty) {
+      throw Exception('The AI reply could not be read. Please try again.');
+    }
+    return decoded;
+  }
+
+  @visibleForTesting
+  static List<AiQuizQuestion> parseQuiz(String raw) {
+    final questions = <AiQuizQuestion>[];
+    for (final item in _jsonArray(raw)) {
+      if (item is! Map) continue;
+      final options = ((item['options'] as List?) ?? [])
+          .map((o) => o.toString())
+          .toList();
+      final answerIndex = (item['answerIndex'] as num?)?.toInt() ?? -1;
+      final question = (item['question'] ?? '').toString().trim();
+      if (question.isEmpty ||
+          options.length < 2 ||
+          answerIndex < 0 ||
+          answerIndex >= options.length) {
+        continue;
+      }
+      questions.add(
+        AiQuizQuestion(
+          question: question,
+          options: options,
+          answerIndex: answerIndex,
+          explanation: (item['explanation'] ?? '').toString().trim(),
+        ),
+      );
+    }
+    if (questions.isEmpty) {
+      throw Exception('The AI quiz could not be read. Please try again.');
+    }
+    return questions;
+  }
+
+  @visibleForTesting
+  static List<AiVivaQuestion> parseViva(String raw) {
+    final questions = <AiVivaQuestion>[];
+    for (final item in _jsonArray(raw)) {
+      if (item is! Map) continue;
+      final question = (item['question'] ?? '').toString().trim();
+      final answer = (item['answer'] ?? '').toString().trim();
+      if (question.isEmpty || answer.isEmpty) continue;
+      questions.add(AiVivaQuestion(question: question, answer: answer));
+    }
+    if (questions.isEmpty) {
+      throw Exception('The AI viva set could not be read. Please try again.');
+    }
+    return questions;
+  }
+}

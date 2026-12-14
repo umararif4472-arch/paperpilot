@@ -8,10 +8,12 @@ import '../../core/theme/app_theme.dart';
 import '../../data/models/document_model.dart';
 import '../../data/models/study_plan_model.dart';
 import '../../providers/app_provider.dart';
+import '../../services/ai_study_service.dart';
 import '../../services/file_readers.dart';
 import '../../services/smart_notes.dart';
 import '../../services/study_planner.dart';
 import '../viewer/file_viewer_screens.dart';
+import 'ai_result_screens.dart';
 import 'upgrade_screen.dart';
 
 /// AI Study OS home: revision planner per subject + AI study
@@ -414,61 +416,24 @@ class _AiTools extends StatelessWidget {
   final String subjectId;
   const _AiTools({required this.documents, required this.subjectId});
 
-  Future<void> _runAi(BuildContext context, String feature) async {
-    final app = context.read<AppProvider>();
-    if (!app.isPremium) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const UpgradeScreen()),
-      );
-      return;
-    }
-    await app.recordAiUse();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('$feature — setup pending'),
-        content: const Text(
-          'Premium is active, but the AI service is not connected '
-          'in the app yet. The PaperPilot Firebase project now '
-          'exists; AI generation switches on in the next update '
-          'once AI Logic is enabled for it.\n\nUntil then, Smart '
-          'Notes below works fully offline and free.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: const Text('Got it'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _smartNotes(BuildContext context) async {
-    if (documents.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a document to this subject first.')),
-      );
-      return;
-    }
-    final doc = await showModalBottomSheet<DocumentModel>(
+  Future<DocumentModel?> _pickDocument(
+    BuildContext context,
+    String title,
+    String subtitle,
+  ) {
+    return showModalBottomSheet<DocumentModel>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(
+            ListTile(
               title: Text(
-                'Smart Notes from…',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
-              subtitle: Text(
-                'Free and offline. Key sentences picked on your '
-                'phone — not AI.',
-              ),
+              subtitle: Text(subtitle),
             ),
             for (final d in documents)
               ListTile(
@@ -484,6 +449,89 @@ class _AiTools extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _runAi(BuildContext context, String feature) async {
+    final app = context.read<AppProvider>();
+    if (!app.isPremium) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+      );
+      return;
+    }
+    if (documents.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a document to this subject first.')),
+      );
+      return;
+    }
+    final doc = await _pickDocument(
+      context,
+      '$feature from…',
+      'Premium AI, made from your document. Needs internet.',
+    );
+    if (doc == null || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('$feature is working on ${doc.name}…'),
+        duration: const Duration(seconds: 50),
+      ),
+    );
+    try {
+      final text = await _documentText(doc);
+      if (text.trim().length < 200) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Not enough readable text in that file. Use '
+              'Extract text on it first, then try again.',
+            ),
+          ),
+        );
+        return;
+      }
+      final Widget screen;
+      switch (feature) {
+        case 'AI Notes':
+          final notes = await AiStudyService.generateNotes(doc.name, text);
+          screen = AiNotesScreen(
+            documentName: doc.name,
+            notes: notes,
+            subjectId: subjectId,
+          );
+        case 'AI Quiz':
+          final questions = await AiStudyService.generateQuiz(doc.name, text);
+          screen = AiQuizScreen(documentName: doc.name, questions: questions);
+        default:
+          final questions = await AiStudyService.generateViva(doc.name, text);
+          screen = AiVivaScreen(documentName: doc.name, questions: questions);
+      }
+      await app.recordAiUse();
+      messenger.hideCurrentSnackBar();
+      if (!context.mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text(humanError(e))));
+    }
+  }
+
+  Future<void> _smartNotes(BuildContext context) async {
+    if (documents.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a document to this subject first.')),
+      );
+      return;
+    }
+    final doc = await _pickDocument(
+      context,
+      'Smart Notes from…',
+      'Free and offline. Key sentences picked on your phone — not AI.',
     );
     if (doc == null || !context.mounted) return;
     try {
