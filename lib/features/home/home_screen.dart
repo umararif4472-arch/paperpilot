@@ -58,7 +58,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       SizedBox(width: 4),
                       Text(
-                        'Offline AI',
+                        'AI Study OS',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -227,7 +227,7 @@ class HomeScreen extends StatelessWidget {
                   child: _QuickAction(
                     icon: Icons.image_outlined,
                     title: 'Images to PDF',
-                    subtitle: 'Working',
+                    subtitle: 'Write and export',
                     onTap: () => createPdfFromGallery(context),
                   ),
                 ),
@@ -268,7 +268,7 @@ class HomeScreen extends StatelessWidget {
                   child: _QuickAction(
                     icon: Icons.text_snippet_outlined,
                     title: 'Text to PDF',
-                    subtitle: 'Working',
+                    subtitle: 'Write and export',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -283,7 +283,7 @@ class HomeScreen extends StatelessWidget {
                   child: _QuickAction(
                     icon: Icons.description_outlined,
                     title: 'Text to Word',
-                    subtitle: 'Working',
+                    subtitle: 'Write and export',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(

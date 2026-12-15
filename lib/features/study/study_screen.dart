@@ -115,6 +115,19 @@ class _StudyScreenState extends State<StudyScreen> {
               ),
               const SizedBox(height: 26),
               const _SectionTitle('AI study tools'),
+              const SizedBox(height: 4),
+              Text(
+                app.isPremium
+                    ? 'Premium AI today: ${app.aiUsageToday}/'
+                          '${AppProvider.aiDailyCap} generations used. '
+                          'Needs internet.'
+                    : 'Premium AI (Rs 299/month). Smart Notes below '
+                          'is free and offline.',
+                style: const TextStyle(
+                  color: AppTheme.mutedText,
+                  fontSize: 12.5,
+                ),
+              ),
               const SizedBox(height: 10),
               _AiTools(documents: docs, subjectId: subject.id),
             ],
@@ -458,6 +471,17 @@ class _AiTools extends StatelessWidget {
       await Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const UpgradeScreen()),
+      );
+      return;
+    }
+    if (app.aiCapReached) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Daily AI limit reached (20 generations). It resets '
+            'tomorrow — Smart Notes still works offline.',
+          ),
+        ),
       );
       return;
     }

@@ -67,8 +67,10 @@ class ToolsScreen extends StatelessWidget {
         () => ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Always on: scan or convert, and PaperPilot suggests the '
-              'subject. Every choice teaches it.',
+              'Always on: import, scan or open a document and '
+              'PaperPilot detects its subject and type — AI reads '
+              'it when keywords are unsure. Every correction '
+              'teaches it.',
             ),
           ),
         ),
@@ -141,7 +143,7 @@ class ToolsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Professional tools. All offline, all on your phone.',
+              'Document tools work offline, on your phone. AI study tools live in the Study tab.',
               style: TextStyle(color: AppTheme.mutedText),
             ),
             const SizedBox(height: 22),

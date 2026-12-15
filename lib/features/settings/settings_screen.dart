@@ -130,7 +130,7 @@ class SettingsScreen extends StatelessWidget {
             _SettingTile(
               icon: Icons.lock_outline,
               title: 'Privacy Policy',
-              subtitle: 'Offline-first. Nothing leaves your phone.',
+              subtitle: 'Offline-first. AI features send text excerpts only.',
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
@@ -138,16 +138,17 @@ class SettingsScreen extends StatelessWidget {
             ),
             const _SettingTile(
               icon: Icons.auto_awesome_outlined,
-              title: 'AI on this device',
+              title: 'AI in PaperPilot',
               subtitle:
-                  'Scanning, text recognition and subject detection all '
-                  'run on your phone. Nothing is uploaded.',
+                  'Scanning and text recognition run on your phone. '
+                  'AI study tools and subject detection send a text '
+                  'excerpt to Google Gemini — never your files.',
             ),
             const _SettingTile(
               icon: Icons.info_outline,
               title: 'About PaperPilot',
               subtitle:
-                  'Version 1.13.0 — Your documents. Organized. '
+                  'Version 1.13.1 — Your documents. Organized. '
                   'Optimized. Ready.',
             ),
           ],

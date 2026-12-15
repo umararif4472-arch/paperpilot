@@ -13,9 +13,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
       (
         'Your files stay on your device',
         'Every document, scan, note and subject you create in '
-            'PaperPilot is stored only in the app\'s private storage '
-            'on your phone. PaperPilot has no server and never '
-            'uploads your documents anywhere.',
+            'PaperPilot is stored in the app\'s private storage on '
+            'your phone. PaperPilot has no server of its own and '
+            'never uploads your document files anywhere. The only '
+            'exception is the optional AI features described '
+            'below, which send text excerpts — never files.',
       ),
       (
         'Scanning and text recognition',
@@ -25,8 +27,20 @@ class PrivacyPolicyScreen extends StatelessWidget {
             'service.',
       ),
       (
+        'AI features (optional)',
+        'AI Notes, AI Quiz, AI Viva Questions and AI subject '
+            'detection use Google Gemini through Firebase AI Logic. '
+            'When you use them, a text excerpt of the chosen '
+            'document (for subject detection, a short excerpt) is '
+            'sent to Google to generate the result. Nothing is '
+            'sent unless you use an AI feature or import a '
+            'document whose subject PaperPilot cannot identify on '
+            'the device. Smart Notes and all document tools work '
+            'fully offline and send nothing.',
+      ),
+      (
         'Sign-in',
-        'Sign-in is optional. Google Sign-In (when configured) is '
+        'Sign-in is optional. Google Sign-In is '
             'handled by Firebase Authentication and gives PaperPilot '
             'only your name, email and profile photo, stored on this '
             'device for display. The university CMS option is a local '
@@ -35,8 +49,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
       ),
       (
         'No tracking, no ads',
-        'PaperPilot contains no advertising, no analytics trackers '
-            'and no third-party data sharing.',
+        'PaperPilot contains no advertising and no analytics '
+            'trackers. The only third-party services are Google '
+            'Sign-In (Firebase Authentication) and the optional AI '
+            'features (Firebase AI Logic / Google Gemini) described '
+            'above.',
       ),
       (
         'Deleting your data',
