@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:paperpilot/data/models/document_model.dart';
 import 'package:paperpilot/data/models/study_plan_model.dart';
 import 'package:paperpilot/features/study/study_screen.dart';
+import 'package:paperpilot/features/study/upgrade_screen.dart';
 import 'package:paperpilot/providers/app_provider.dart';
 import 'package:paperpilot/services/ai_study_service.dart';
 import 'package:paperpilot/services/doc_type_classifier.dart';
@@ -267,6 +268,30 @@ void main() {
       await app.recordAiUse();
       expect(app.aiUsageCount, before + 1);
       await app.setPremiumForTesting(false);
+    });
+
+    testWidgets('Upgrade screen shows Rs 299 / Rs 799 deal plans', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppProvider>.value(
+          value: app,
+          child: const MaterialApp(home: UpgradeScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Rs 799'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('1 Month'), findsOneWidget);
+      expect(find.text('Rs 299'), findsOneWidget);
+      expect(find.text('3 Months'), findsOneWidget);
+      expect(find.text('Rs 799'), findsOneWidget);
+      expect(find.textContaining('BEST DEAL'), findsOneWidget);
+      expect(find.textContaining('SAVE Rs 98'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('Study screen shows planner + premium AI tools', (

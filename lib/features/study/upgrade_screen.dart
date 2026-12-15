@@ -81,10 +81,34 @@ class UpgradeScreen extends StatelessWidget {
               ),
               const _Benefit(
                 icon: Icons.all_inclusive_outlined,
-                title: 'Unlimited AI',
+                title: 'Generous daily AI',
                 body:
-                    'No daily caps on AI study tools while Premium '
+                    'Up to 20 AI generations every day while Premium '
                     'is active.',
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choose your plan',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.obsidian,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _PlanCard(
+                title: '1 Month',
+                price: 'Rs 299',
+                perMonth: 'Rs 299 / month',
+                highlighted: false,
+              ),
+              const SizedBox(height: 12),
+              const _PlanCard(
+                title: '3 Months',
+                price: 'Rs 799',
+                perMonth: 'Rs 266 / month',
+                highlighted: true,
+                badge: 'BEST DEAL · SAVE Rs 98',
               ),
               const SizedBox(height: 10),
               Container(
@@ -165,6 +189,95 @@ class _Benefit extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One Premium plan. The 3-month plan is Umar's highlighted
+/// deal (Rs 799, ~Rs 266/month, save Rs 98 vs monthly).
+class _PlanCard extends StatelessWidget {
+  final String title;
+  final String price;
+  final String perMonth;
+  final bool highlighted;
+  final String? badge;
+  const _PlanCard({
+    required this.title,
+    required this.price,
+    required this.perMonth,
+    required this.highlighted,
+    this.badge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: highlighted ? AppTheme.obsidian : AppTheme.pureWhite,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: highlighted ? AppTheme.gold : AppTheme.border,
+          width: highlighted ? 1.6 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (badge != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppTheme.gold,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                badge!,
+                style: const TextStyle(
+                  color: AppTheme.obsidian,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: highlighted ? AppTheme.ivory : AppTheme.obsidian,
+                  ),
+                ),
+              ),
+              Text(
+                price,
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: highlighted ? AppTheme.gold : AppTheme.obsidian,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            perMonth,
+            style: TextStyle(
+              color: highlighted ? AppTheme.champagne : AppTheme.mutedText,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
