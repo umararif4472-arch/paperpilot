@@ -14,6 +14,11 @@ String humanError(
   final raw = error.toString();
   const noise = [
     'PlatformException',
+    'GoogleSignInException',
+    'FirebaseAuthException',
+    'FirebaseException',
+    'ExceptionCode',
+    'clientConfigurationError',
     'MissingPluginException',
     'PdfCombinerException',
     'errno',

@@ -31,7 +31,9 @@ class GoogleAuthService {
       throw Exception('Google Sign-In is not configured in this build yet.');
     }
     final googleSignIn = GoogleSignIn.instance;
-    await googleSignIn.initialize();
+    await googleSignIn.initialize(
+      serverClientId: DefaultFirebaseOptions.googleServerClientId,
+    );
     final account = await googleSignIn.authenticate();
     final auth = account.authentication;
     final credential = GoogleAuthProvider.credential(idToken: auth.idToken);

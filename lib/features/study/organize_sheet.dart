@@ -53,6 +53,89 @@ class _OrganizeSheetState extends State<_OrganizeSheet> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: AppTheme.mutedText, fontSize: 13),
             ),
+            if (widget.document.detectionReason != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.chipBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.auto_awesome_outlined,
+                          color: AppTheme.goldDark,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            widget.document.detectionReason!,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.obsidian,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (widget.document.suggestedSubjectName != null &&
+                        !app.subjects.any(
+                          (s) =>
+                              s.name.toLowerCase() ==
+                              widget.document.suggestedSubjectName!
+                                  .toLowerCase(),
+                        )) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'This looks like '
+                        '${widget.document.suggestedSubjectName}. '
+                        'Create it as a subject and file this here?',
+                        style: const TextStyle(
+                          color: AppTheme.obsidian,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final provider = context.read<AppProvider>();
+                          final subject = await provider.createSubject(
+                            name: widget.document.suggestedSubjectName!,
+                          );
+                          await provider.organizeDocument(
+                            widget.document,
+                            subjectId: subject.id,
+                            type: _type,
+                          );
+                          if (context.mounted) Navigator.pop(context);
+                        },
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: Text(
+                          'Create '
+                          '${widget.document.suggestedSubjectName} '
+                          'and file it',
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    const Text(
+                      'AI read a short excerpt of this document to '
+                      'detect the subject. Nothing else is sent.',
+                      style: TextStyle(
+                        color: AppTheme.mutedText,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             const Text(
               'SUBJECT',
@@ -84,8 +167,9 @@ class _OrganizeSheetState extends State<_OrganizeSheet> {
             if (app.subjects.isEmpty) ...[
               const SizedBox(height: 8),
               const Text(
-                'Create your subjects in Settings → My Subjects, then '
-                'PaperPilot files new documents under them automatically.',
+                'No subjects yet. When you import a document, AI '
+                'reads it and proposes the subject here — or create '
+                'your own in Settings → My Subjects.',
                 style: TextStyle(color: AppTheme.mutedText, fontSize: 12.5),
               ),
             ],

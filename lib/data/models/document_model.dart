@@ -49,6 +49,15 @@ class DocumentModel {
   /// or type — the Library asks for one-tap confirm/correct.
   final bool needsReview;
 
+  /// Subject name the AI detected from the content when none of
+  /// the user's subjects matched. Proposed for one-tap creation;
+  /// never created silently (subjects stay user-confirmed).
+  final String? suggestedSubjectName;
+
+  /// Short human reason for the detection, e.g.
+  /// "Detected: Database Systems — from content".
+  final String? detectionReason;
+
   const DocumentModel({
     required this.name,
     required this.path,
@@ -60,6 +69,8 @@ class DocumentModel {
     this.favorite = false,
     this.docType = DocType.other,
     this.needsReview = false,
+    this.suggestedSubjectName,
+    this.detectionReason,
   });
 
   DocumentModel copyWith({
@@ -70,6 +81,9 @@ class DocumentModel {
     DocType? docType,
     bool? needsReview,
     String? ocrText,
+    String? suggestedSubjectName,
+    bool clearSuggestion = false,
+    String? detectionReason,
   }) {
     return DocumentModel(
       name: name,
@@ -82,6 +96,12 @@ class DocumentModel {
       favorite: favorite ?? this.favorite,
       docType: docType ?? this.docType,
       needsReview: needsReview ?? this.needsReview,
+      suggestedSubjectName: clearSuggestion
+          ? null
+          : (suggestedSubjectName ?? this.suggestedSubjectName),
+      detectionReason: clearSuggestion
+          ? null
+          : (detectionReason ?? this.detectionReason),
     );
   }
 
@@ -97,6 +117,8 @@ class DocumentModel {
       'favorite': favorite,
       'docType': docType.name,
       'needsReview': needsReview,
+      'suggestedSubjectName': suggestedSubjectName,
+      'detectionReason': detectionReason,
     };
   }
 
@@ -112,6 +134,8 @@ class DocumentModel {
       favorite: json['favorite'] as bool? ?? false,
       docType: DocType.fromName(json['docType'] as String?),
       needsReview: json['needsReview'] as bool? ?? false,
+      suggestedSubjectName: json['suggestedSubjectName'] as String?,
+      detectionReason: json['detectionReason'] as String?,
     );
   }
 

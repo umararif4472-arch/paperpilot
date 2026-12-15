@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
 
+import '../data/models/document_model.dart';
+
 /// One AI-generated MCQ.
 class AiQuizQuestion {
   final String question;
@@ -23,6 +25,25 @@ class AiVivaQuestion {
   final String question;
   final String answer;
   const AiVivaQuestion({required this.question, required this.answer});
+}
+
+/// Result of AI subject+type detection from document content.
+class AiDetection {
+  /// Exact name of a matching user subject, or null.
+  final String? matchedSubjectName;
+
+  /// Detected subject name (may be new to the user).
+  final String subjectName;
+  final DocType type;
+  final double confidence;
+  final String reason;
+  const AiDetection({
+    required this.matchedSubjectName,
+    required this.subjectName,
+    required this.type,
+    required this.confidence,
+    required this.reason,
+  });
 }
 
 /// AI study generation via Firebase AI Logic (free Gemini
@@ -127,6 +148,76 @@ Document text:
 ${_clip(text)}
 ''');
     return parseViva(raw);
+  }
+
+  /// Identify subject + document type from a bounded excerpt.
+  /// The excerpt is sent for detection only.
+  static Future<AiDetection> detectSubjectType({
+    required String fileName,
+    required String excerpt,
+    required List<String> existingSubjects,
+  }) async {
+    final subjectsList = existingSubjects.isEmpty
+        ? '(none yet)'
+        : existingSubjects.join(', ');
+    final raw = await _generate('''
+You organize a university student's documents. Read the excerpt
+and identify (1) the academic subject and (2) the document type.
+
+The student's existing subjects: $subjectsList
+If the document clearly belongs to one of those, matchedSubject
+must be that exact name. Otherwise matchedSubject is null and
+subjectName is the detected subject (short, e.g. "Database
+Systems", "Software Construction and Development").
+
+Type must be one of: assignment, quiz, lectureSlides, caseStudy,
+notes, pastPaper, other.
+
+Reply with ONLY a JSON object, no other text:
+{"matchedSubject":null,"subjectName":"...","type":"assignment","confidence":0.9,"reason":"short reason from the content"}
+
+File name: $fileName
+Excerpt:
+${_clip(excerpt)}
+''');
+    return parseDetection(raw, existingSubjects);
+  }
+
+  @visibleForTesting
+  static AiDetection parseDetection(String raw, List<String> existingSubjects) {
+    final start = raw.indexOf('{');
+    final end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      throw Exception('AI detection could not be read.');
+    }
+    final decoded = jsonDecode(raw.substring(start, end + 1));
+    if (decoded is! Map) throw Exception('AI detection could not be read.');
+    final subjectName = (decoded['subjectName'] ?? '').toString().trim();
+    if (subjectName.isEmpty) {
+      throw Exception('AI detection could not be read.');
+    }
+    var matched = (decoded['matchedSubject'] ?? '').toString().trim();
+    if (matched.isEmpty ||
+        matched.toLowerCase() == 'null' ||
+        !existingSubjects.any(
+          (s) => s.toLowerCase() == matched.toLowerCase(),
+        )) {
+      matched = '';
+    } else {
+      matched = existingSubjects.firstWhere(
+        (s) => s.toLowerCase() == matched.toLowerCase(),
+      );
+    }
+    return AiDetection(
+      matchedSubjectName: matched.isEmpty ? null : matched,
+      subjectName: subjectName,
+      type: DocType.fromName((decoded['type'] ?? '').toString()),
+      confidence: ((decoded['confidence'] as num?)?.toDouble() ?? 0.5).clamp(
+        0,
+        1,
+      ),
+      reason: (decoded['reason'] ?? '').toString().trim(),
+    );
   }
 
   static List<dynamic> _jsonArray(String raw) {

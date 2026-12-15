@@ -60,9 +60,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   e,
                   fallback: 'Google sign-in failed. Please try again.',
                 )
-              : 'Google Sign-In needs its one-time Firebase setup, '
-                    'which is still pending for this build. '
-                    'The CMS sign-in below works fully right now.',
+              : 'Google Sign-In could not start. Check your '
+                    'internet, or use the CMS sign-in below.',
         );
       }
     } finally {

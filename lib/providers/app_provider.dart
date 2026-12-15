@@ -15,9 +15,12 @@ import '../data/models/profile_model.dart';
 import '../data/models/note_model.dart';
 import '../data/models/study_plan_model.dart';
 import '../data/models/subject_model.dart';
+import '../services/ai_cam_service.dart';
+import '../services/ai_study_service.dart';
 import '../services/doc_type_classifier.dart';
 import '../services/docx_service.dart';
 import '../services/file_readers.dart';
+import '../services/pdf_ops_service.dart';
 import '../services/subject_classifier.dart';
 
 class AppProvider extends ChangeNotifier {
@@ -32,6 +35,8 @@ class AppProvider extends ChangeNotifier {
   static const String _aiUsageKey = 'paperpilot_ai_usage_count';
   static const String _aiUsageDayKey = 'paperpilot_ai_usage_day';
   static const String _aiUsageTodayKey = 'paperpilot_ai_usage_today';
+  static const String _aiDetectDayKey = 'paperpilot_ai_detect_day';
+  static const String _aiDetectTodayKey = 'paperpilot_ai_detect_today';
 
   // Editorial, muted subject tones — no neon, no rainbow cards.
   static const List<int> subjectColors = [
@@ -55,6 +60,8 @@ class AppProvider extends ChangeNotifier {
   int _aiUsageCount = 0;
   String _aiUsageDay = '';
   int _aiUsageToday = 0;
+  String _aiDetectDay = '';
+  int _aiDetectToday = 0;
   ProfileModel? _profile;
   bool _isLoading = false;
 
@@ -157,6 +164,8 @@ class AppProvider extends ChangeNotifier {
       _aiUsageCount = await prefs.getInt(_aiUsageKey) ?? 0;
       _aiUsageDay = await prefs.getString(_aiUsageDayKey) ?? '';
       _aiUsageToday = await prefs.getInt(_aiUsageTodayKey) ?? 0;
+      _aiDetectDay = await prefs.getString(_aiDetectDayKey) ?? '';
+      _aiDetectToday = await prefs.getInt(_aiDetectTodayKey) ?? 0;
       final learnedData = await prefs.getString(_learnedKey);
       if (learnedData != null) {
         final decoded = jsonDecode(learnedData) as Map<String, dynamic>;
@@ -228,6 +237,8 @@ class AppProvider extends ChangeNotifier {
     String? displayName,
     DocType docType = DocType.other,
     bool needsReview = false,
+    String? suggestedSubjectName,
+    String? detectionReason,
   }) async {
     final document = DocumentModel(
       name: displayName ?? file.path.split('/').last,
@@ -239,6 +250,8 @@ class AppProvider extends ChangeNotifier {
       ocrText: ocrText,
       docType: docType,
       needsReview: needsReview,
+      suggestedSubjectName: suggestedSubjectName,
+      detectionReason: detectionReason,
     );
     _documents.insert(0, document);
     await _saveDocuments();
@@ -412,6 +425,8 @@ class AppProvider extends ChangeNotifier {
       ocrText: organized.textSnippet,
       docType: organized.type,
       needsReview: organized.needsReview,
+      suggestedSubjectName: organized.suggestedSubjectName,
+      detectionReason: organized.detectionReason,
     );
   }
 
@@ -422,7 +437,14 @@ class AppProvider extends ChangeNotifier {
   /// Library can ask for one-tap confirm/correct. PDFs and
   /// images use filename + any OCR text (no silent heavy OCR).
   Future<
-    ({String? subjectId, DocType type, bool needsReview, String? textSnippet})
+    ({
+      String? subjectId,
+      DocType type,
+      bool needsReview,
+      String? textSnippet,
+      String? suggestedSubjectName,
+      String? detectionReason,
+    })
   >
   _autoOrganize(File file, String ext) async {
     final name = file.path.split('/').last;
@@ -438,6 +460,9 @@ class AppProvider extends ChangeNotifier {
         'txt' || 'md' || 'csv' || 'json' => decodeTextFile(bytes),
         _ => '',
       };
+      if (text.trim().isEmpty && (ext == 'pdf' || _isImageExt(ext))) {
+        text = await _ocrExcerpt(file, ext);
+      }
     } catch (e) {
       debugPrint('Auto-organize text extraction failed: $e');
     }
@@ -451,15 +476,111 @@ class AppProvider extends ChangeNotifier {
     );
     final subjectConfident =
         subjectSuggestion != null && subjectSuggestion.confidence >= 0.55;
+    var subjectId = subjectConfident ? subjectSuggestion.subject.id : null;
+    var type = typeSuggestion.confident ? typeSuggestion.type : DocType.other;
+    String? suggestedSubjectName;
+    String? detectionReason;
+
+    // AI reads the document when keywords are unsure (Umar,
+    // 2026-12-15). Bounded excerpt, sent for detection only.
+    // Free users get a daily detection allowance; Premium
+    // raises it. Offline/no quota -> keyword result stands,
+    // honestly labelled by the needs-review banner.
+    if (subjectId == null && text.trim().length >= 80 && _canAiDetect()) {
+      try {
+        final detection = await AiStudyService.detectSubjectType(
+          fileName: name,
+          excerpt: text.trim().substring(0, text.trim().length.clamp(0, 6000)),
+          existingSubjects: _subjects.map((s) => s.name).toList(),
+        );
+        await _recordAiDetect();
+        if (type == DocType.other && detection.type != DocType.other) {
+          type = detection.type;
+        }
+        detectionReason =
+            'Detected: ${detection.subjectName} — from content'
+            '${detection.reason.isEmpty ? '' : ' (${detection.reason})'}';
+        if (detection.matchedSubjectName != null &&
+            detection.confidence >= 0.6) {
+          subjectId = _subjects
+              .firstWhere(
+                (s) =>
+                    s.name.toLowerCase() ==
+                    detection.matchedSubjectName!.toLowerCase(),
+              )
+              .id;
+        } else {
+          suggestedSubjectName = detection.subjectName;
+        }
+      } catch (e) {
+        debugPrint('AI subject detection unavailable: $e');
+      }
+    }
+
     final snippet = text.trim().isEmpty
         ? null
         : text.trim().substring(0, text.trim().length.clamp(0, 4000));
     return (
-      subjectId: subjectConfident ? subjectSuggestion.subject.id : null,
-      type: typeSuggestion.confident ? typeSuggestion.type : DocType.other,
-      needsReview: !subjectConfident || !typeSuggestion.confident,
+      subjectId: subjectId,
+      type: type,
+      needsReview: subjectId == null || type == DocType.other,
       textSnippet: snippet,
+      suggestedSubjectName: suggestedSubjectName,
+      detectionReason: detectionReason,
     );
+  }
+
+  /// Daily AI subject-detection allowance: core organize stays
+  /// free within a cap; Premium raises it.
+  int get aiDetectDailyCap => _isPremium ? 30 : 10;
+
+  int get aiDetectToday => _aiDetectDay == _todayKey() ? _aiDetectToday : 0;
+
+  bool _canAiDetect() => aiDetectToday < aiDetectDailyCap;
+
+  Future<void> _recordAiDetect() async {
+    final today = _todayKey();
+    _aiDetectToday = _aiDetectDay == today ? _aiDetectToday + 1 : 1;
+    _aiDetectDay = today;
+    _aiUsageCount++;
+    final prefs = SharedPreferencesAsync();
+    await prefs.setString(_aiDetectDayKey, _aiDetectDay);
+    await prefs.setInt(_aiDetectTodayKey, _aiDetectToday);
+    await prefs.setInt(_aiUsageKey, _aiUsageCount);
+  }
+
+  static bool _isImageExt(String ext) =>
+      const {'jpg', 'jpeg', 'png', 'webp'}.contains(ext);
+
+  /// OCR the first pages of a PDF (or the image itself) so AI
+  /// detection can read it. Best-effort with a timeout; empty
+  /// string when unavailable.
+  Future<String> _ocrExcerpt(File file, String ext) async {
+    if (!AiCamService.isSupported) return '';
+    try {
+      if (ext != 'pdf') {
+        final outcome = await AiCamService.extractTextDetailed(file.path)
+            .timeout(const Duration(seconds: 20));
+        return outcome.text;
+      }
+      final dir = await _paperPilotDir();
+      final pages = await PdfOpsService.renderPages(
+        inputPath: file.path,
+        outputDir:
+            '${dir.path}/detect_${DateTime.now().millisecondsSinceEpoch}',
+      ).timeout(const Duration(seconds: 30));
+      final buffer = StringBuffer();
+      for (final page in pages.take(2)) {
+        final outcome = await AiCamService.extractTextDetailed(page)
+            .timeout(const Duration(seconds: 20));
+        buffer.writeln(outcome.text);
+        if (buffer.length > 6000) break;
+      }
+      return buffer.toString();
+    } catch (e) {
+      debugPrint('OCR excerpt for detection failed: $e');
+      return '';
+    }
   }
 
   /// Documents waiting for one-tap confirm/correct.
@@ -490,6 +611,7 @@ class AppProvider extends ChangeNotifier {
       clearSubject: subjectId == null,
       docType: type,
       needsReview: false,
+      clearSuggestion: true,
     );
     await _saveDocuments();
     notifyListeners();

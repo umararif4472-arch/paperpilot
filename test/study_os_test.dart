@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:paperpilot/core/human_error.dart';
 import 'package:paperpilot/data/models/document_model.dart';
+import 'package:paperpilot/firebase_options.dart';
 import 'package:paperpilot/data/models/study_plan_model.dart';
 import 'package:paperpilot/features/study/study_screen.dart';
 import 'package:paperpilot/features/study/upgrade_screen.dart';
@@ -316,6 +319,66 @@ void main() {
       expect(find.text('AI Quiz'), findsWidgets);
       expect(find.text('Smart Notes (offline)'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Google sign-in config (regression 2026-12-15)', () {
+    test(
+      'serverClientId is the Web OAuth client from google-services.json',
+      () {
+        final json = jsonDecode(
+          File('android/app/google-services.json').readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final clients = (json['client'] as List).cast<Map<String, dynamic>>();
+        final webIds = [
+          for (final c in clients)
+            for (final o in (c['oauth_client'] as List? ?? []))
+              if ((o as Map)['client_type'] == 3) o['client_id'] as String,
+        ];
+        expect(webIds, isNotEmpty);
+        expect(DefaultFirebaseOptions.googleServerClientId, webIds.first);
+        expect(
+          DefaultFirebaseOptions.googleServerClientId,
+          endsWith('.apps.googleusercontent.com'),
+        );
+      },
+    );
+
+    test('raw GoogleSignInException never reaches the UI', () {
+      final message = humanError(
+        Exception(
+          'GoogleSignInException(code '
+          'GoogleSignInExceptionCode.clientConfigurationError, '
+          'serverClientId must be provided on Android, null)',
+        ),
+        fallback: 'Google sign-in failed. Please try again.',
+      );
+      expect(message, 'Google sign-in failed. Please try again.');
+    });
+  });
+
+  group('AI subject detection parsing', () {
+    test('matched existing subject + type', () {
+      final d = AiStudyService.parseDetection(
+        '{"matchedSubject":"Database Systems","subjectName":'
+        '"Database Systems","type":"assignment","confidence":0.92,'
+        '"reason":"SQL lab tasks"}',
+        ['Database Systems', 'Software Testing'],
+      );
+      expect(d.matchedSubjectName, 'Database Systems');
+      expect(d.type, DocType.assignment);
+      expect(d.confidence, 0.92);
+    });
+
+    test('new subject proposed, unknown match rejected', () {
+      final d = AiStudyService.parseDetection(
+        '{"matchedSubject":"Made Up Subject","subjectName":'
+        '"Software Construction and Development","type":"assignment",'
+        '"confidence":0.88,"reason":"lab 10-13 tasks"}',
+        [],
+      );
+      expect(d.matchedSubjectName, isNull);
+      expect(d.subjectName, 'Software Construction and Development');
     });
   });
 
