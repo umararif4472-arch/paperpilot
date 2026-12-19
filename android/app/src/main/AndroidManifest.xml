@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Explicit (v1.13.2): AI Study + Google Sign-In need the
+         network in release builds. This previously arrived only
+         by manifest-merging from the google_sign_in plugin, so
+         removing that plugin would have silently broken AI. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application
         android:label="PaperPilot"
         android:name="${applicationName}"

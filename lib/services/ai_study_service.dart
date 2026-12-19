@@ -5,6 +5,46 @@ import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/models/document_model.dart';
+import 'google_auth_service.dart';
+
+/// Why an AI call failed, in terms a student can act on.
+/// v1.13.2: every failure used to collapse into "AI is busy",
+/// which hid the real cause (no internet, quota, App Check
+/// blocking, empty document text...) and made the feature look
+/// simply broken on Umar's phone.
+enum AiFailureKind {
+  noInternet,
+  signInNeeded,
+  quota,
+  blockedByVerification,
+  notSetUp,
+  locationUnsupported,
+  emptyDocumentText,
+  timeout,
+  modelUnavailable,
+  serverBusy,
+  unknown,
+}
+
+/// AI failure with a short human [message] safe to show as-is
+/// (passes humanError untouched) plus the classified [kind].
+class AiStudyException implements Exception {
+  final AiFailureKind kind;
+  final String message;
+  const AiStudyException(this.kind, this.message);
+
+  /// Only transient failures are worth the Flash-Lite retry;
+  /// retrying quota/permission/setup errors just delays the
+  /// same answer and burns quota.
+  bool get isRetryable =>
+      kind == AiFailureKind.serverBusy ||
+      kind == AiFailureKind.timeout ||
+      kind == AiFailureKind.modelUnavailable ||
+      kind == AiFailureKind.unknown;
+
+  @override
+  String toString() => message;
+}
 
 /// One AI-generated MCQ.
 class AiQuizQuestion {
@@ -65,8 +105,136 @@ class AiStudyService {
         : trimmed.substring(0, _maxChars);
   }
 
+  /// Classifies any error from the Firebase AI SDK / network
+  /// into a specific, human, actionable failure. Pure and
+  /// testable: diagnostics tests feed it the real SDK exception
+  /// shapes so a phone failure can be identified from its words.
+  @visibleForTesting
+  static AiStudyException classifyError(Object error) {
+    if (error is AiStudyException) return error;
+    final raw = error.toString();
+    final lower = raw.toLowerCase();
+    AiStudyException make(AiFailureKind kind, String message) =>
+        AiStudyException(kind, message);
+    if (error is TimeoutException || lower.contains('timed out')) {
+      return make(
+        AiFailureKind.timeout,
+        'AI took too long to reply. Check your internet and '
+        'try again.',
+      );
+    }
+    if (lower.contains('socketexception') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('network is unreachable') ||
+        lower.contains('connection refused') ||
+        lower.contains('connection reset') ||
+        lower.contains('clientexception') ||
+        lower.contains('no address associated')) {
+      return make(
+        AiFailureKind.noInternet,
+        'No internet connection. Connect to Wi-Fi or mobile '
+        'data, then try AI again.',
+      );
+    }
+    if (error is QuotaExceeded ||
+        lower.contains('resource_exhausted') ||
+        lower.contains('quota') ||
+        lower.contains('429')) {
+      return make(
+        AiFailureKind.quota,
+        'AI limit reached (too many requests). Wait a few '
+        'minutes and try again.',
+      );
+    }
+    if (lower.contains('app check') ||
+        lower.contains('appcheck') ||
+        lower.contains('permission_denied') ||
+        lower.contains('permission denied') ||
+        lower.contains('403')) {
+      return make(
+        AiFailureKind.blockedByVerification,
+        'AI is blocked by app verification (App Check). '
+        'Please report this exact message.',
+      );
+    }
+    if (error is InvalidApiKey ||
+        error is ServiceApiNotEnabled ||
+        lower.contains('api key') ||
+        lower.contains('api_key_invalid') ||
+        lower.contains('enable firebase ai logic') ||
+        lower.contains('core/no-app') ||
+        lower.contains('no firebase app')) {
+      return make(
+        AiFailureKind.notSetUp,
+        'AI is not set up correctly in this build (Firebase '
+        'AI Logic). Please report this exact message.',
+      );
+    }
+    if (error is UnsupportedUserLocation ||
+        lower.contains('user location is not supported')) {
+      return make(
+        AiFailureKind.locationUnsupported,
+        'AI is not available in your region yet. Smart Notes '
+        'still works offline.',
+      );
+    }
+    if (lower.contains('unauthenticated') ||
+        lower.contains('401') ||
+        lower.contains('sign in')) {
+      return make(
+        AiFailureKind.signInNeeded,
+        'AI needs sign-in first. Sign in with Google in '
+        'Settings, then try again.',
+      );
+    }
+    if (lower.contains('not found') ||
+        lower.contains('404') ||
+        lower.contains('is not supported for generatecontent')) {
+      return make(
+        AiFailureKind.modelUnavailable,
+        'This AI model is unavailable right now. Try again '
+        'in a few minutes.',
+      );
+    }
+    if (error is ServerException ||
+        lower.contains('server error') ||
+        lower.contains('503') ||
+        lower.contains('500') ||
+        lower.contains('overloaded') ||
+        lower.contains('unavailable')) {
+      return make(
+        AiFailureKind.serverBusy,
+        'AI is busy right now. Try again in a minute.',
+      );
+    }
+    debugPrint('AI unknown failure: $raw');
+    return make(
+      AiFailureKind.unknown,
+      'AI could not finish. Check your internet and try again.',
+    );
+  }
+
+  static void _requireText(String text) {
+    if (text.trim().length < 40) {
+      throw const AiStudyException(
+        AiFailureKind.emptyDocumentText,
+        'This document has no readable text for AI. Use '
+        'Extract text on it first, then try again.',
+      );
+    }
+  }
+
   static Future<String> _generate(String prompt) async {
-    Object? lastError;
+    // Startup init failure must not masquerade as "AI is busy":
+    // retry init once, then say plainly that setup is the problem.
+    if (!await GoogleAuthService.ensureInitialized()) {
+      throw const AiStudyException(
+        AiFailureKind.notSetUp,
+        'AI is not set up correctly in this build (Firebase '
+        'AI Logic). Please report this exact message.',
+      );
+    }
+    AiStudyException? lastFailure;
     for (final modelName in _models) {
       try {
         final model = FirebaseAI.googleAI().generativeModel(model: modelName);
@@ -74,22 +242,30 @@ class AiStudyService {
             .generateContent([Content.text(prompt)])
             .timeout(const Duration(seconds: 45));
         final text = response.text?.trim() ?? '';
-        if (text.isEmpty) throw Exception('The AI returned nothing.');
+        if (text.isEmpty) {
+          throw const AiStudyException(
+            AiFailureKind.serverBusy,
+            'AI returned nothing. Please try again.',
+          );
+        }
         return text;
       } catch (e) {
-        lastError = e;
-        debugPrint('AI model $modelName failed: $e');
+        final failure = classifyError(e);
+        debugPrint('AI model $modelName failed (${failure.kind.name}): $e');
+        lastFailure = failure;
+        if (!failure.isRetryable) break;
       }
     }
-    debugPrint('AI generation failed on all models: $lastError');
-    throw Exception(
-      'AI is busy right now. Check your internet and try again '
-      'in a minute.',
-    );
+    throw lastFailure ??
+        const AiStudyException(
+          AiFailureKind.unknown,
+          'AI could not finish. Check your internet and try again.',
+        );
   }
 
   /// Simple-English summary notes from document text.
-  static Future<String> generateNotes(String title, String text) {
+  static Future<String> generateNotes(String title, String text) async {
+    _requireText(text);
     return _generate('''
 You are a study assistant for a university student in Pakistan.
 Make clear revision notes from the document below, in simple English.
@@ -114,6 +290,7 @@ ${_clip(text)}
     String text, {
     int count = 8,
   }) async {
+    _requireText(text);
     final raw = await _generate('''
 Make a $count-question multiple choice quiz from the document below
 for a university student. Questions must be answerable from the
@@ -135,6 +312,7 @@ ${_clip(text)}
     String text, {
     int count = 8,
   }) async {
+    _requireText(text);
     final raw = await _generate('''
 Make $count likely viva (oral exam) questions from the document
 below, each with a short model answer (2-3 sentences, simple
@@ -157,6 +335,7 @@ ${_clip(text)}
     required String excerpt,
     required List<String> existingSubjects,
   }) async {
+    _requireText(excerpt);
     final subjectsList = existingSubjects.isEmpty
         ? '(none yet)'
         : existingSubjects.join(', ');

@@ -18,6 +18,8 @@ import '../data/models/subject_model.dart';
 import '../services/ai_cam_service.dart';
 import '../services/ai_study_service.dart';
 import '../services/doc_type_classifier.dart';
+import '../services/document_rename.dart';
+import '../services/pdf_text.dart';
 import '../services/docx_service.dart';
 import '../services/file_readers.dart';
 import '../services/pdf_ops_service.dart';
@@ -458,6 +460,12 @@ class AppProvider extends ChangeNotifier {
           bytes,
         ).map((s) => s.rows.expand((r) => r).join(' ')).join('\n'),
         'txt' || 'md' || 'csv' || 'json' => decodeTextFile(bytes),
+        // Embedded PDF text first (v1.13.2): instant and exact.
+        // Garbled custom-font extraction falls through to OCR.
+        'pdf' => () {
+          final embedded = extractPdfText(bytes);
+          return pdfTextLooksReadable(embedded) ? embedded : '';
+        }(),
         _ => '',
       };
       if (text.trim().isEmpty && (ext == 'pdf' || _isImageExt(ext))) {
@@ -1037,6 +1045,57 @@ class AppProvider extends ChangeNotifier {
 
   List<DocumentModel> get favorites =>
       _documents.where((d) => d.favorite).toList();
+
+  /// Renames a document (v1.13.2): validates the new name
+  /// (extension preserved, no path separators), renames the file
+  /// on disk in the same folder, then updates + persists the
+  /// model so Library/Home/Study all refresh via notifyListeners.
+  /// Throws a short human [Exception] on any problem and leaves
+  /// the document untouched in that case.
+  Future<DocumentModel> renameDocument(
+    DocumentModel document,
+    String newName,
+  ) async {
+    final index = _documents.indexWhere((d) => d.path == document.path);
+    if (index == -1) {
+      throw Exception('That document is no longer in your library.');
+    }
+    final current = _documents[index];
+    final fileName = DocumentRename.validatedFileName(current.name, newName);
+    if (fileName == current.name) return current;
+    final source = File(current.path);
+    if (!await source.exists()) {
+      throw Exception(
+        'The file for "${current.name}" could not be found on this '
+        'device, so it cannot be renamed.',
+      );
+    }
+    final dir = source.parent.path;
+    final targetPath = '$dir/$fileName';
+    final caseOnlyRename =
+        targetPath.toLowerCase() == current.path.toLowerCase();
+    if (!caseOnlyRename &&
+        (_documents.any((d) => d.path == targetPath) ||
+            await File(targetPath).exists())) {
+      throw Exception('A file with this name already exists.');
+    }
+    final File renamed;
+    if (caseOnlyRename && targetPath != current.path) {
+      // Case-insensitive filesystems refuse a direct case-only
+      // rename; go through a temporary name.
+      final temp = await source.rename(
+        '$dir/.paperpilot_rename_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      renamed = await temp.rename(targetPath);
+    } else {
+      renamed = await source.rename(targetPath);
+    }
+    final updated = current.copyWith(name: fileName, path: renamed.path);
+    _documents[index] = updated;
+    await _saveDocuments();
+    notifyListeners();
+    return updated;
+  }
 
   Future<void> deleteDocument(DocumentModel document) async {
     final file = File(document.path);

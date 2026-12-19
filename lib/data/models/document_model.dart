@@ -74,6 +74,8 @@ class DocumentModel {
   });
 
   DocumentModel copyWith({
+    String? name,
+    String? path,
     String? subjectId,
     bool clearSubject = false,
     bool? favorite,
@@ -86,8 +88,8 @@ class DocumentModel {
     String? detectionReason,
   }) {
     return DocumentModel(
-      name: name,
-      path: path,
+      name: name ?? this.name,
+      path: path ?? this.path,
       size: size ?? this.size,
       createdAt: createdAt,
       subjectId: clearSubject ? null : (subjectId ?? this.subjectId),

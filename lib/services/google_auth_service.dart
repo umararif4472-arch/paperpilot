@@ -15,12 +15,24 @@ class GoogleAuthService {
 
   static Future<void> init() async {
     try {
-      await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+      }
       available = true;
     } catch (e) {
-      available = false;
-      debugPrint('Firebase not configured: $e');
+      // A duplicate-app error still means Firebase is usable.
+      available = Firebase.apps.isNotEmpty;
+      debugPrint('Firebase init: $e (available=$available)');
     }
+  }
+
+  /// AI features call this first: if startup init failed (or was
+  /// skipped), one retry happens here instead of the AI call dying
+  /// with an opaque [core/no-app] error hidden behind "AI is busy".
+  static Future<bool> ensureInitialized() async {
+    if (available && Firebase.apps.isNotEmpty) return true;
+    await init();
+    return available;
   }
 
   /// Returns (name, email, photoUrl) on success, null if the user

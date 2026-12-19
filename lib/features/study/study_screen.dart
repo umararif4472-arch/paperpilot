@@ -9,7 +9,10 @@ import '../../data/models/document_model.dart';
 import '../../data/models/study_plan_model.dart';
 import '../../providers/app_provider.dart';
 import '../../services/ai_study_service.dart';
+import '../../services/ai_cam_service.dart';
 import '../../services/file_readers.dart';
+import '../../services/pdf_ops_service.dart';
+import '../../services/pdf_text.dart';
 import '../../services/smart_notes.dart';
 import '../../services/study_planner.dart';
 import '../viewer/file_viewer_screens.dart';
@@ -512,8 +515,9 @@ class _AiTools extends StatelessWidget {
         messenger.showSnackBar(
           const SnackBar(
             content: Text(
-              'Not enough readable text in that file. Use '
-              'Extract text on it first, then try again.',
+              'No readable text found in that file (it may be '
+              'a scanned image). Use Extract text on it first, '
+              'then try AI again.',
             ),
           ),
         );
@@ -589,18 +593,66 @@ class _AiTools extends StatelessWidget {
     }
   }
 
+  /// Full readable text for AI / Smart Notes (v1.13.2).
+  /// PDFs: embedded text first (exact, instant), then the OCR
+  /// snippet stored at import, then on-device OCR of the first
+  /// pages — previously PDFs/images only ever got the import
+  /// snippet, so most lecture PDFs failed as "not enough text".
   Future<String> _documentText(DocumentModel doc) async {
-    if ((doc.ocrText ?? '').trim().length > 200) return doc.ocrText!;
+    final stored = (doc.ocrText ?? '').trim();
     final bytes = await File(doc.path).readAsBytes();
-    return switch (doc.extension) {
+    final direct = switch (doc.extension) {
       'docx' => docxToText(bytes),
       'pptx' => pptxSlides(bytes).map((s) => s.text).join('\n'),
       'xlsx' => xlsxSheets(
         bytes,
       ).map((s) => s.rows.expand((r) => r).join(' ')).join('\n'),
       'txt' || 'md' || 'csv' || 'json' => decodeTextFile(bytes),
-      _ => doc.ocrText ?? '',
+      'pdf' => () {
+        final embedded = extractPdfText(bytes);
+        return pdfTextLooksReadable(embedded) ? embedded : '';
+      }(),
+      _ => '',
     };
+    if (direct.trim().length >= 200) return direct;
+    if (stored.length >= 200) return stored;
+    // Scanned PDF / image: OCR now instead of giving up.
+    final ocr = await _ocrDocumentText(doc);
+    final best = [
+      direct,
+      stored,
+      ocr,
+    ].reduce((a, b) => a.trim().length >= b.trim().length ? a : b);
+    return best;
+  }
+
+  Future<String> _ocrDocumentText(DocumentModel doc) async {
+    if (!AiCamService.isSupported) return '';
+    try {
+      if (doc.isImage) {
+        final outcome = await AiCamService.extractTextDetailed(doc.path)
+            .timeout(const Duration(seconds: 30));
+        return outcome.text;
+      }
+      if (!doc.isPdf) return '';
+      final pages = await PdfOpsService.renderPages(
+        inputPath: doc.path,
+        outputDir:
+            '${File(doc.path).parent.path}/ai_ocr_'
+            '${DateTime.now().millisecondsSinceEpoch}',
+      ).timeout(const Duration(seconds: 60));
+      final buffer = StringBuffer();
+      for (final page in pages.take(6)) {
+        final outcome = await AiCamService.extractTextDetailed(page)
+            .timeout(const Duration(seconds: 30));
+        buffer.writeln(outcome.text);
+        if (buffer.length > 12000) break;
+      }
+      return buffer.toString();
+    } catch (e) {
+      debugPrint('AI document OCR fallback failed: $e');
+      return '';
+    }
   }
 
   @override

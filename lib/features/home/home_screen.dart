@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/create_flows.dart';
 import '../../core/widgets/dashboard_stats_strip.dart';
 import '../../core/widgets/logo.dart';
+import '../../core/widgets/rename_document_dialog.dart';
 import '../../core/widgets/subject_widgets.dart';
 import '../../providers/app_provider.dart';
 import '../pdf_tools/pdf_tools_screens.dart';
@@ -479,13 +480,33 @@ class HomeScreen extends StatelessWidget {
                         '${document.formattedSize} • ${document.formattedDate}'
                         '${subject == null ? '' : ' • ${subject.name}'}',
                       ),
-                      trailing: document.favorite
-                          ? const Icon(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (document.favorite)
+                            const Icon(
                               Icons.star_rounded,
                               color: AppTheme.gold,
                               size: 20,
-                            )
-                          : null,
+                            ),
+                          PopupMenuButton<String>(
+                            onSelected: (action) async {
+                              if (action == 'rename') {
+                                await showRenameDocumentDialog(
+                                  context,
+                                  document,
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'rename',
+                                child: Text('Rename'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
