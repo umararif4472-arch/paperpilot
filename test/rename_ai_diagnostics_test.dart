@@ -164,6 +164,16 @@ void main() {
             AiFailureKind.serverBusy,
         Exception('models/gemini-x is not found for API version'):
             AiFailureKind.modelUnavailable,
+        // Exact live server message 2026-12-19 (retired model),
+        // wrapped by the SDK in ServerException — must NOT
+        // collapse into "AI is busy" again.
+        ServerException(
+          'This model models/gemini-2.5-flash is no longer '
+          'available to new users. Please update your code to '
+          'use models/gemini-3.5-flash-lite',
+        ): AiFailureKind.modelUnavailable,
+        ServerException('Permission denied on the service.'):
+            AiFailureKind.notSetUp,
       };
       for (final entry in cases.entries) {
         final failure = AiStudyService.classifyError(entry.key);

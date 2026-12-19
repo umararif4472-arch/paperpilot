@@ -92,10 +92,15 @@ class AiDetection {
 /// enforcement is monitoring-only, and a debug provider would
 /// self-block release builds (NeighborMart lesson).
 ///
-/// Model strategy mirrors NeighborMart: Flash first, one retry
-/// on Flash-Lite when Flash is overloaded, 45s per attempt.
+/// Models verified live against paperpilot-22c1e on
+/// 2026-12-19: gemini-2.5-flash/-lite now return 404
+/// "no longer available to new users" (the real cause behind
+/// Umar's "AI is busy" screenshot), while both models below
+/// returned 200. Lite first (fast, free-tier friendly), the
+/// rolling latest alias as fallback so a future retirement
+/// of the pinned model does not kill AI Study again.
 class AiStudyService {
-  static const _models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  static const _models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
   static const _maxChars = 24000;
 
   static String _clip(String text) {
@@ -146,6 +151,14 @@ class AiStudyService {
         'minutes and try again.',
       );
     }
+    if (lower.contains('permission denied on the service') ||
+        lower.contains('requests to this api')) {
+      return make(
+        AiFailureKind.notSetUp,
+        'AI is not set up correctly in this build (Firebase '
+        'AI Logic). Please report this exact message.',
+      );
+    }
     if (lower.contains('app check') ||
         lower.contains('appcheck') ||
         lower.contains('permission_denied') ||
@@ -162,6 +175,8 @@ class AiStudyService {
         lower.contains('api key') ||
         lower.contains('api_key_invalid') ||
         lower.contains('enable firebase ai logic') ||
+        lower.contains('permission denied on the service') ||
+        lower.contains('requests to this api') ||
         lower.contains('core/no-app') ||
         lower.contains('no firebase app')) {
       return make(
@@ -188,16 +203,20 @@ class AiStudyService {
       );
     }
     if (lower.contains('not found') ||
+        lower.contains('not_found') ||
         lower.contains('404') ||
+        lower.contains('no longer available') ||
         lower.contains('is not supported for generatecontent')) {
       return make(
         AiFailureKind.modelUnavailable,
-        'This AI model is unavailable right now. Try again '
-        'in a few minutes.',
+        'This AI model was retired by Google. Please update '
+        'the app, or report this exact message.',
       );
     }
-    if (error is ServerException ||
-        lower.contains('server error') ||
+    // The SDK wraps most server rejections in ServerException,
+    // so its type alone must never mean "busy" — that hid the
+    // retired-model 404 behind "AI is busy" (2026-12-19).
+    if (lower.contains('server error') ||
         lower.contains('503') ||
         lower.contains('500') ||
         lower.contains('overloaded') ||
